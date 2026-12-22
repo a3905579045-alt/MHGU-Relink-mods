@@ -1,0 +1,2 @@
+# 部分模板会原样写入 ZIP，避免 Windows 签出改变包的校验值。
+* text=auto eol=lf
