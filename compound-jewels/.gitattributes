@@ -1,2 +1,4 @@
 # 部分模板会原样写入 ZIP，避免 Windows 签出改变包的校验值。
 * text=auto eol=lf
+# 旧版打包器直接读取这些文件的原始字节，保留各自的换行符。
+skill_world_051015/runtime_mods/** -text !eol whitespace=cr-at-eol

@@ -59,43 +59,70 @@ unsafe fn monnyan(result: u32) -> u32 {
     ret
 }
 
-// One ticket costs ten silver units. A single order can touch at most ten IDs.
-fn exchange(owner: u32, song: u32, commit: bool) -> bool {
+const TICKETS: bool = option_env!("MHGU_TICKETS").is_some();
+const TICKET: u32 = 16235;
+const PROOFS: core::ops::Range<u32> = 3255..3289;
+const NEED_PROOFS: u32 = 4;
+const BLOCKED: u32 = 0x20;
+
+fn offered(id: u32) -> bool {
+    SONG.contains(&id) || (TICKETS && PROOFS.contains(&id))
+}
+
+fn valid_currency(id: u32) -> bool {
+    let mgr = global(0x18583a8);
+    if mgr == 0 || read::<u32>(mgr + 28) == 0 {
+        return false;
+    }
+    let row = unsafe { gu!(0x194228, mgr, id) };
+    let (sort, rarity) = if id == TICKET { (id, 6) } else { (id + 1, if id < 3272 { 5 } else { 8 }) };
+    row != 0 && read::<u32>(row + 8) == id && read::<u8>(row + 12) == 0
+        && read::<u16>(row + 16) as u32 == sort && read::<u8>(row + 13) == rarity
+        && read::<u8>(row + 14) == 99
+}
+
+fn exchange(owner: u32, item: u32, commit: bool) -> u32 {
     let pouch = global(0x18584b8);
     let chest = global(0x1858438);
     let mode = read::<u16>(owner + 132) as u32;
-    if pouch == 0 || chest == 0 || !matches!(mode, 0 | 2) || !registered(song)
-        || unsafe { gu!(0x54fe48, song, mode) } as i32 <= 0
+    let song = SONG.contains(&item);
+    if pouch == 0 || chest == 0 || !matches!(mode, 0 | 2) || !offered(item)
+        || (song && !registered(item)) || (!song && !valid_currency(item))
+        || unsafe { gu!(0x54fe48, item, mode) } as i32 <= 0
     {
-        return false;
+        return BLOCKED;
     }
     let held = |id| unsafe { (gu!(0x19c21c, pouch, id), gu!(0x199048, chest, id)) };
-    let mut bill = [(0, 0, 0, 0); 10];
+    // Plan one color in full before touching either inventory.
+    let mut bill = [(0, 0, 0, 0); 4];
     let mut used = 0;
-    let mut due = 10;
-    for id in (3272..3289).chain(3255..3272) {
-        let (bag, boxed) = held(id);
-        let (value, rarity) = if id >= 3272 { (2, 8) } else { (1, 5) };
-        let qty = bag.saturating_add(boxed).min(due / value);
-        if qty == 0 {
-            continue;
+    let price = if song { 1 } else if item < 3272 { 3 } else { 6 };
+    'colors: for (ids, mut due) in [(TICKET..TICKET + 1, price), (3272..3289, 2), (3255..3272, 4)] {
+        if ids.start == TICKET && !TICKETS { continue; }
+        if ids.start != TICKET && !song { break; }
+        for id in ids {
+            let (bag, boxed) = held(id);
+            let qty = bag.saturating_add(boxed).min(due);
+            if qty == 0 {
+                continue;
+            }
+            if !valid_currency(id) {
+                return BLOCKED;
+            }
+            bill[used] = (id, qty, bag, boxed);
+            used += 1;
+            due -= qty;
+            if due == 0 {
+                break 'colors;
+            }
         }
-        let row = unsafe { gu!(0x194228, global(0x18583a8), id) };
-        if row == 0 || read::<u32>(row + 8) != id || read::<u8>(row + 12) != 0
-            || read::<u16>(row + 16) as u32 != id + 1
-            || read::<u8>(row + 13) != rarity
-        {
-            return false;
-        }
-        bill[used] = (id, qty, bag, boxed);
-        used += 1;
-        due -= qty * value;
-        if due == 0 {
-            break;
-        }
+        used = 0;
     }
-    if due != 0 || !commit {
-        return due == 0;
+    if used == 0 {
+        return NEED_PROOFS;
+    }
+    if !commit {
+        return 0;
     }
     // Use the actual inventories, not smithy material checks or its free-craft switch.
     let paid = bill[..used].iter().all(|&(id, qty, bag, boxed)| {
@@ -109,15 +136,16 @@ fn exchange(owner: u32, song: u32, commit: bool) -> bool {
         held(id) == (bag - carried, boxed - (qty - carried))
     });
     if paid {
-        let (bag, boxed) = held(song);
+        let (bag, boxed) = held(item);
         if mode == 0 {
-            unsafe { gu!(0x19b7fc, pouch, song, 1, 0) };
+            unsafe { gu!(0x19b7fc, pouch, item, 1, 0) };
         } else {
-            unsafe { gu!(0x1990dc, chest, song, 1, 0) };
+            unsafe { gu!(0x1990dc, chest, item, 1, 0) };
         }
-        if held(song) == (bag + u32::from(mode == 0), boxed + u32::from(mode == 2)) {
-            log::info!("FZ: exchanged song {song}");
-            return true;
+        if held(item) == (bag + u32::from(mode == 0), boxed + u32::from(mode == 2)) {
+            if song { log::info!("FZ: exchanged song {item}"); }
+            else { log::info!("FZ: exchanged proof {item}"); }
+            return 0;
         }
     }
     for &(id, qty, bag, boxed) in &bill[..used] {
@@ -136,34 +164,54 @@ fn exchange(owner: u32, song: u32, commit: bool) -> bool {
             log::warn!("FZ: proof refund failed {id}; do not save");
         }
     }
-    false
+    BLOCKED
 }
 
 #[forge::hook(offset = 0x72fa18)]
 unsafe fn price(owner: u32, id: u32, rate: u32, flags: u32) -> u32 {
-    if SONG.contains(&id) { 0 } else { original!(owner, id, rate, flags) }
+    if offered(id) { 0 } else { original!(owner, id, rate, flags) }
 }
 
 #[forge::hook(offset = 0x72fb04)]
 unsafe fn gate(owner: u32, id: u32, qty: u32) -> u32 {
-    if !SONG.contains(&id) {
+    if !offered(id) {
         return original!(owner, id, qty);
     }
-    if qty == 1 && exchange(owner, id, false) { 0 } else { 0x20 }
+    if qty == 1 { exchange(owner, id, false) } else { BLOCKED }
+}
+
+#[forge::hook(offset = 0x72f67c)]
+unsafe fn refresh(owner: u32) -> u32 {
+    let ret = original!(owner);
+    let slot = read::<u8>(owner + 73) as u32;
+    let row = owner + 1200 + 12 * slot;
+    if slot < 8 && read::<u16>(row + 2) as u32 == NEED_PROOFS
+        && offered(read::<u16>(row + 4) as u32)
+    {
+        let sys = global(0x188ca48);
+        let msg = if sys != 0 && read::<u8>(sys + 165) == 7 {
+            c"請選擇要購買的道具。\r\n<COL FF0000FF>（票數不足）</COL>"
+        } else {
+            c"请选择要购买的道具。\r\n<COL FF0000FF>（票数不足）</COL>"
+        };
+        // CommonMsg 14 is %s. Leave the shared ItemShop messages for ordinary items intact.
+        unsafe { gu!(0x65e5bc, 4, 0, 1, 14, 0, 1, msg.as_ptr() as u32) };
+    }
+    ret
 }
 
 #[forge::hook(offset = 0x72e294)]
 unsafe fn buy(owner: u32) -> u32 {
     // Only replace Yes in the final confirmation. GU otherwise ignores a failed deposit.
     let id = read::<u16>(owner + 166) as u32;
-    if read::<u8>(owner + 5) != 4 || !SONG.contains(&id) || read::<u8>(owner + 136) != 0
+    if read::<u8>(owner + 5) != 4 || !offered(id) || read::<u8>(owner + 136) != 0
         || read::<u32>(global(0x188c670) + 27644) & 0x6000 != 0x2000
     {
         return original!(owner);
     }
     let slot = read::<u8>(owner + 73) as u32;
     let ok = slot < 8 && read::<u16>(owner + 1204 + slot * 12) as u32 == id
-        && read::<u16>(owner + 1662) == 1 && exchange(owner, id, true);
+        && read::<u16>(owner + 1662) == 1 && exchange(owner, id, true) == 0;
     write(owner + 1660, 0u8);
     write(owner + 1672, 0u32);
     write(owner + 160, 1u32);
@@ -196,6 +244,15 @@ unsafe fn list(owner: u32) -> u32 {
             n += 1;
         }
     }
+    if TICKETS && valid_currency(TICKET) {
+        for id in PROOFS {
+            if valid_currency(id) {
+                write(owner + 174 + 2 * n, id as u16);
+                write(owner + 686 + 2 * n, (107 + id - PROOFS.start) as u16);
+                n += 1;
+            }
+        }
+    }
     unsafe { gu!(0x54ee34, owner + 60, n, 3) };
     ret
 }
@@ -215,16 +272,19 @@ pub fn install(base: u32) {
         (buy::OFFSET, [0xe92d4bf0, 0xe24dd028]),
         (price::OFFSET, [0xe92d41f0, 0xe1a06001]),
         (gate::OFFSET, [0xe92d4bf0, 0xe1a06000]),
+        (refresh::OFFSET, [0xe92d4ff0, 0xe24dd01c]),
         (list::OFFSET, [0xe92d4ff0, 0xe24dd004]),
     ];
     if hooks.iter().all(|&(off, head)| read::<[u32; 2]>(base + off) == head) {
         forge::install_hook!(base, buy);
         forge::install_hook!(base, gate);
         forge::install_hook!(base, price);
+        forge::install_hook!(base, refresh);
         // No static shop rows: if the exchange cannot start, GU cannot sell tickets for zenny.
-        if installed(buy::OFFSET) && installed(gate::OFFSET) && installed(price::OFFSET) {
+        if installed(buy::OFFSET) && installed(gate::OFFSET) && installed(price::OFFSET) && installed(refresh::OFFSET) {
             forge::install_hook!(base, list);
             if installed(list::OFFSET) {
+                if TICKETS { log::info!("FZ: ticket shop 16235"); }
                 log::info!("FZ: proof exchange ready");
                 return;
             }

@@ -26,9 +26,9 @@ ADAPTED = {
 }
 SERIES_SDK = '647caaa6c76c5a7e498f9064449215a586364889c86d914e865ae189f1a4bb30'
 SERIES = {
-    PROOF: '272f6905717763070b4ccd4cb218098a07e45a11b33d2dd76b318d8ca337b4c1',
-    DOUBA: '9aea28fc8071da061acd6f5d28179d185e8ac1b8dc4f6578c28a9642351c4b4f',
-    CHIFU: 'ca9a96866446f50c63b77a9cc1cef0a701d72edfa1cbc8e66efadac02bf632ef',
+    PROOF: '0f45cb656f886ca2a4c6b15c8ad5bf71ec40db9c7cc3f97bc17c21fcb6dc6c57',
+    DOUBA: '249d1878049c2b71a2508ec534f862b943eac841b5848bc1782b2eecfe8dc99b',
+    CHIFU: 'b53014101e6cf209c2d0b2d5ebf0bb539d96a4abe58173ae347a4e4fd3d2f409',
     BLOOD: '5927a27da522bd132729ddda270a770a2ab01ac73d1b46277c1aa65c81aae5ee',
     PLUGINS+'point_breakthrough.nro': 'bb3c4a320b9db2b35e6c9e2864051c41d3569713183861ab48a496395eb91635',
     PLUGINS+'hungry_wolf.nro': '411507320d3b0551fc42dfc43b71c11d23a4962c2f0748c51f2438d043f60d02',
@@ -100,7 +100,7 @@ def inherit_deviants(files, series):
                 i = r['id']
                 require(text[2*i] == r['name'][lang], f'Wrong proof name {i}')
                 desc = r['description'][lang].split('\r\n')[0] + '\r\n'
-                desc += '杂货店：5金或10银兑歌券。' if lang=='chS' else '雜貨店：5金或10銀兌歌券。'
+                desc += '2金或4银兑歌券，不混用。' if lang=='chS' else '2金或4銀兌歌券，不混用。'
                 text[2*i+1] = r['description'][lang] = desc
         else:
             text[2*PROOFS.start:2*PROOFS.stop] = ['dummy'] * (2*len(PROOFS))
@@ -159,14 +159,15 @@ def series_jewels(files):
 
 def frontier_text(files):
     guard = '主动防御成功后逐次提高攻击力，最多10次。\r\n第6次起每次增量减半，被击飞时清零。'
+    douba = '拔刀时攻击力×1.20，持续耗耐。\r\n强走时正常回耐，药效消耗翻倍，收刀也生效。'
     crit = '连续命中时会心率提高35%／50%，\r\n正会心倍率增加0.10／0.15。中断过久解除。'
     cost = '近战攻击力+100，额外消耗斩味。\r\n弓额外消耗1瓶，物理倍率+0.2。'
     spirit = '太刀专用，10点发动。练气槽积蓄量翻倍，\r\n极之型的斩量表积蓄量也翻倍。'
     trees = {206:spirit,207:'10点发动要塞+1，15点发动要塞+2。\r\n强化格挡，节省耐力，加快收刀与普通拔刀。',
-             214:guard, 216:'命中时有概率恢复体力，不增加攻击力。\r\n10点发动吸血+1，15点发动吸血+2。', 218:crit, 219:cost}
+             214:guard, 215:douba, 216:'命中时有概率恢复体力，不增加攻击力。\r\n10点发动吸血+1，15点发动吸血+2。', 218:crit, 219:cost}
     effects = {328:'10点发动。格挡性能+1，持续耐力消耗减半。\r\n收刀与普通拔刀速度提高40%。',
                329:'15点发动。格挡性能+2、格挡强化。\r\n持续和固定耐力消耗减半，收刀与普通拔刀加速40%。',
-               341:guard, 343:'10点发动。命中时有20%概率\r\n恢复伤害量10%的体力，最多20点。',
+               341:guard, 342:douba, 343:'10点发动。命中时有20%概率\r\n恢复伤害量10%的体力，最多20点。',
                344:'15点发动。命中时有40%概率\r\n恢复伤害量15%的体力，最多30点。',
                346:crit, 347:cost, 586:'GU替代：雌伏。\r\n'+guard,592:spirit}
     for lang in ('chS','chT'):
@@ -203,6 +204,22 @@ def smithy_lines(files, count):
     return bytes(lines)
 
 
+def build_guard(files, count, allow_free_craft):
+    guard = ROOT / 'jewel_guard'
+    (guard / 'target').mkdir(exist_ok=True)
+    lines = smithy_lines(files, count)
+    (guard / 'target/smithy.bin').write_bytes(lines)
+    env = os.environ.copy()
+    env.pop('MHGU_ALLOW_FREE_CRAFT', None)
+    if allow_free_craft:
+        env['MHGU_ALLOW_FREE_CRAFT'] = '1'
+    subprocess.run(['cargo', 'forge', 'build', '--release'], cwd=guard, check=True, env=env)
+    files[GUARD] = (guard / Path(GUARD).name).read_bytes()
+    require(files[GUARD][16:20] == b'NRO0' and b'JewelGuard: paired SDK snapshot enabled' in files[GUARD]
+            and b'JewelGuard: smithy' in files[GUARD] and lines in files[GUARD], 'Stale guard')
+    require((b'JewelGuard: free craft compatible' in files[GUARD]) == allow_free_craft, 'Wrong crafting mode')
+
+
 def build(a):
     require(not a.allow_free_craft or a.series, '--allow-free-craft requires --series')
     notes = a.output.with_name(a.output.stem + '-安装说明.txt')
@@ -226,22 +243,10 @@ def build(a):
     if a.series:
         require(hashlib.sha256(files[PATCH]).hexdigest() == 'f9c66eab65d97c84252503d446e23cec5807259e0dd9a66fdbee2bdaab409d53', 'Unexpected proof patch')
         files[PATCH] = overlay(text, files[PATCH], assemble(ROOT / 'series_points.s', a.prefix, a.output.parent))
-        require(hashlib.sha256(files[PATCH]).hexdigest() == '8be7d7f9b98b14ffcce0fbc0db01cd2ec34798ac5b2db2cb72bd24f7c2b34cce', 'Unexpected Series points/rewards')
+        require(hashlib.sha256(files[PATCH]).hexdigest() == '575814fa3c07170e9a05a54ed3623c2706ef0e3ee9a0757bed1092128e6725ec', 'Unexpected Series points/rewards')
         series_jewels(files)
         frontier_text(files)
-    guard = ROOT / 'jewel_guard'
-    (guard / 'target').mkdir(exist_ok=True)
-    lines = smithy_lines(files, 474 if a.series else 472)
-    (guard / 'target/smithy.bin').write_bytes(lines)
-    env = os.environ.copy()
-    env.pop('MHGU_ALLOW_FREE_CRAFT', None)
-    if a.allow_free_craft:
-        env['MHGU_ALLOW_FREE_CRAFT'] = '1'
-    subprocess.run(['cargo', 'forge', 'build', '--release'], cwd=guard, check=True, env=env)
-    files[GUARD] = (guard / Path(GUARD).name).read_bytes()
-    require(files[GUARD][16:20] == b'NRO0' and b'JewelGuard: paired SDK snapshot enabled' in files[GUARD]
-            and b'JewelGuard: smithy' in files[GUARD] and lines in files[GUARD], 'Stale guard')
-    require((b'JewelGuard: free craft compatible' in files[GUARD]) == a.allow_free_craft, 'Wrong crafting mode')
+    build_guard(files, 474 if a.series else 472, a.allow_free_craft)
     flags = {'SERIES':1} if a.series else {}
     for name, digest in (SERIES if a.series else ADAPTED).items():
         plugin = bytearray(files[name])
@@ -256,12 +261,12 @@ def build(a):
         elif name in (DOUBA, CHIFU):
             asm = 'newtype_douba.s' if name == DOUBA else 'newtype_chifu.s'
             edits = assemble(ROOT / asm, a.prefix, a.output.parent, **flags)
-            if a.series and name == CHIFU:
-                # Only extend our own Chifu text into its reserved zero padding.
-                extra = assemble(ROOT / 'series_consumption.s', a.prefix, a.output.parent)
+            if a.series:
+                asm, expected = ('series_douba.s', 0x13a0) if name == DOUBA else ('series_consumption.s', 0x2d50)
+                extra = assemble(ROOT / asm, a.prefix, a.output.parent)
                 start, ro = struct.unpack_from('<II', plugin, 0x24)
-                end = start + len(extra[start])
-                require(start == 0x2d50 and end <= ro and not any(plugin[start:end]), 'Unexpected Chifu padding')
+                end = start + len(extra[expected])
+                require(start == expected and end <= ro and not any(plugin[start:end]), f'Unexpected padding: {name}')
                 struct.pack_into('<I', plugin, 0x24, end)
                 edits.update(extra)
         else:
@@ -286,6 +291,7 @@ def build(a):
         header = header.replace('{工房版本}', '允许免素材' if a.allow_free_craft else '限制免素材')
         intro = header.rstrip() + '\n\n' + intro[intro.index('猫饭修改 1.0（'):intro.index('安装和顺序')] + install.strip()
         intro = intro[:intro.index('• 在杂货店购买')] + rewards.strip() + '\n' + intro[intro.index('• 歌姬：'):]
+        intro = intro.replace('歌券·技能名','歌券：技能名')
         intro = intro[:intro.index('武器之证暂时停发')] + intro[intro.index('怪物素材修复'):]
         intro = intro.replace('商店中的果实和歌券','猫饭和歌券兑换入口').replace('不改任务报酬、剥取表或存档','不改怪物素材报酬、剥取表或存档')
         intro = intro.replace('230 条新增珠子配方（复合 89','232 条新增珠子配方（气刃 1、复合 90').replace('工房仍是 472','工房现有 474')
@@ -303,6 +309,7 @@ def build(a):
     tail = tail.replace('名称加「旧·」，', '')
     if a.series:
         tail = tail.replace('本包提供 12 个插件','本包提供 13 个插件')
+        tail = tail.replace('仅做离线数据与 ARM／SDK 回放，未做客户端实机测试。','已做 ARM／SDK 回放，并在 Windows Relink 抽测商店和任务，未在安卓端实测。')
         tail = tail.replace('6-mh4u-monsters', '22-mh4u-de-sdk')
         tail = tail.replace('472 条配方，59 页','474 条配方，60 页').replace('非二名复合珠 89','非二名复合珠 90、气刃珠 1')
         tail = tail.replace('14 条配方用到 28 种','15 条配方用到 29 种')

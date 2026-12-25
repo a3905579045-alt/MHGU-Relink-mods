@@ -7,13 +7,18 @@ from build_mod import archive_members, table_rows
 from verify_z30 import check_pages, setup_actor
 
 HOOKS={0x2f80f8,0x2fafc4,0xdf824,0xe0da0,0xe3ff8,0x2a59e0,0x2864d4,0x2f4ee0}
-REWARDS={0x1ab030,0x72e294,0x72ef60,0x72fa18,0x72fb04}
+REWARDS={0x1ab030,0x72e294,0x72ef60,0x72f67c,0x72fa18,0x72fb04}
 
 
-def shops(g,stock,files,mod,series,meal):
+def shops(g,stock,files,mod,series,meal,jewel_levels=False):
     items=json.loads(files[MANIFEST])['items']
+    tickets=b'FZ: ticket shop' in files[NRO]
+    if tickets:
+        currency=items.pop()
+        assert currency['id']==16235 and currency['max_carry']==99 and not currency['eatable']
     assert [x['id'] for x in items]==list(IDS)
-    with mod.with_name(mod.stem+'-技能果实与歌姬.csv').open(encoding='utf-8-sig') as f:
+    guide='技能果实与歌姬.csv' if jewel_levels else mod.stem+'-技能果实与歌姬.csv'
+    with (mod if mod.suffix=='.csv' else mod.with_name(guide)).open(encoding='utf-8-sig') as f:
         header,*lines=csv.reader(f)
     assert header==list(SERIES_CSV if series else CSV) and len(lines)==65
     for lang in ['chS','chT']:
@@ -22,9 +27,11 @@ def shops(g,stock,files,mod,series,meal):
         i=item['id']
         assert item['max_carry']==5 and item['show_window']==item['eatable']==(i in FRUITS)
         assert row[:2]==[str(i),item['name']['chS']]
-        if series:
-            assert item['buy_price']==0 and ('3%' if i in FRUITS else '5金或10银') in row[2]
-            assert ('猫猫探险' if i in FRUITS else '5金或10银') in item['description']['chS']
+        if tickets and i in SONGS:
+            assert '1歌姬票' in row[2] and item['description']['chS'].startswith('歌姬票1张，无票用2金或4银')
+        elif series:
+            assert item['buy_price']==0 and ('3%' if i in FRUITS else '2金或4银') in row[2]
+            assert ('猫猫探险' if i in FRUITS else '2金或4银换1张，不可混用') in item['description']['chS']
         else:assert row[2]==str(item['buy_price'])
         assert row[3]==item['description']['chS'].split('\r\n',1)[1].replace('\r\n','')
     before,after=[archive_members(p[VILLAGE]) for p in (stock,files)]
@@ -41,18 +48,22 @@ def shops(g,stock,files,mod,series,meal):
     offered=[r for r in items if not series or r['id'] in SONGS and (meal or r['id']!=16212)]
     if series:
         pouch=g.get(0x18584b8)
-        g.put(pouch+26,3273|(5<<16))
+        g.put(pouch+26,3273|(2<<16))
+    if tickets:
+        offered += [dict(id=i,buy_price=0) for i in range(3255,3289)]
     for branch,key in enumerate(SHOPS):
         shop=list(table_rows(unpack(after,key),0x3f800000,73 if series else 138,'<4I'))
         assert shop[:73]==list(table_rows(unpack(before,key),0x3f800000,73,'<4I'))
         assert shop[73:]==([] if series else [(j,i,0,0) for j,i in enumerate(IDS,73)])
+        if tickets:g.put(pouch+30,16235|(6<<16))
         obj=g.alloc(2048);table=g.alloc(128);data=g.alloc(20*len(shop))
         g.put(obj,vt);g.put(table+100,len(shop));g.put(table+108,data)
         c.mem_write(data,b''.join(struct.pack('<5I',0,*r) for r in shop))
         assert g.run(0x72ef60,obj)==1
         size=g.half(obj+80)
         ids=[g.half(obj+174+2*j) for j in range(size)]
-        assert [i for i in ids if i in IDS]==[r['id'] for r in offered],ids
+        assert [i for i in ids if i in IDS or tickets and 3255<=i<=3288]==[r['id'] for r in offered],ids
+        assert 16235 not in ids
         first=size-len(offered)
         for j,item in enumerate(offered,first):
             if j==first or j%8==0:
@@ -60,10 +71,11 @@ def shops(g,stock,files,mod,series,meal):
             row=obj+1200+12*(j%8)
             assert (g.half(row+4),g.get(row+8),g.half(row+2))==(item['id'],item['buy_price'],0), (j,c.mem_read(row,12).hex())
         if series:
-            assert g.run(0x72fb04,obj,16201,2)&0x26
-            g.put(pouch+26,3273|(4<<16))
-            assert g.run(0x72fb04,obj,16201,1)&0x26
-            g.put(pouch+26,3273|(5<<16))
+            assert g.run(0x72fb04,obj,16201,2)==0x20
+            if tickets:g.put(pouch+30,0)
+            g.put(pouch+26,3273|(1<<16))
+            assert g.run(0x72fb04,obj,16201,1)==4
+            g.put(pouch+26,3273|(2<<16))
     if series:g.put(pouch+26,0)
     print(f'FZ: both shop tables, {len(offered)} entries on native GU pages, prices and buy gates passed')
 
@@ -177,7 +189,7 @@ def install(g,files,tmp,meal=True):
     from unicorn import UC_HOOK_CODE
     path=tmp/Path(NRO).name
     path.write_bytes(files[NRO])
-    hooks=HOOKS|REWARDS if PLUGINS+'proof_weapon.nro' in files else HOOKS
+    hooks=HOOKS|REWARDS if PLUGINS+'proof_weapon.nro' in files or b'FZ: ticket shop' in files[NRO] else HOOKS
     # A pre-existing jump does not mean our own hook succeeded.
     def partial(ret,addr,detour,saved):
         if addr!=skip:
@@ -200,11 +212,11 @@ def install(g,files,tmp,meal=True):
     assert 'FZ: incomplete hooks' in probe(0x3800000),g.logs[-1]
     for off,raw in saved.items():g.cpu.mem_write(off,raw)
     if hooks!=HOOKS:
-        skip=0x72e294
-        assert 'FZ: fruit and song ready' in probe(0xf1600000)
-        assert 'FZ: proof exchange disabled' in g.logs[-2][1]
-        assert g.get(0x72ef60)!=0xe51ff004 and g.get(0x1ab030)==0xe51ff004
-        for off,raw in saved.items():g.cpu.mem_write(off,raw)
+        for i,skip in enumerate((0x72e294,0x72f67c)):
+            assert 'FZ: fruit and song ready' in probe(0xf1600000+i*0x100000)
+            assert 'FZ: proof exchange disabled' in g.logs[-2][1]
+            assert g.get(0x72ef60)!=0xe51ff004 and g.get(0x1ab030)==0xe51ff004
+            for off,raw in saved.items():g.cpu.mem_write(off,raw)
     # Replay both MHXR and the water plugin from the phone log.
     hits=[]
     for off,handler in [(0xe3ff8,0xf0559408),(0x2f4ee0,0xf065b4f4),(0x2864d4,0xf01aba6c)]:
@@ -220,7 +232,7 @@ def install(g,files,tmp,meal=True):
     return tick,hits
 
 
-def spirit(g,ls,p,desc,equip,update):
+def spirit(g,ls,p,desc,equip,update,single):
     from unicorn import arm_const as arm
     c=g.cpu
     # Replay the shipped NRO; only the resolved GU collision itself is a fixture.
@@ -236,8 +248,9 @@ def spirit(g,ls,p,desc,equip,update):
         g.put(bss+32,strike)
         assert g.run(g.hooks[0x119f574],p,p+12320,target,1)==3
     for count in (0,1,2):
-        assert equip([10150]*count,7)==((592,) if count==2 else ())
-        k=2 if count==2 else 1
+        enabled=count>=(1 if single else 2)
+        assert equip([10150]*count,7)==((592,) if enabled else ())
+        k=2 if enabled else 1
         reset(10);hit(57,0);update();assert g.get(cut)==10 and not g.get(p+10112)
         for strike,sp,amount in ((57,28,32),(58,23,26),(78,23,20)):
             reset();hit(strike);update();update(6)
@@ -249,7 +262,7 @@ def spirit(g,ls,p,desc,equip,update):
         reset();g.run(ls+0xb88c,until=ls+0xb90c);update();assert g.get(cut)==425*k
         assert g.get(flash)==(0x42700000 if k==2 else 0)
         update(2)
-    assert any('(206, 10, 592)' in msg for _,msg in g.logs)
+    assert any(f'(206, {1 if single else 10}, 592)' in msg for _,msg in g.logs)
     assert sum('FZ: Extreme LS cut x2' in msg for _,msg in g.logs)==1
     reset(810);hit(57);update();assert g.get(cut)==850 and g.get(flash)==0x42700000
     g.put(flash,0);update();assert not g.get(flash)
@@ -272,13 +285,15 @@ def spirit(g,ls,p,desc,equip,update):
     print('Extreme LS ARM: 57/58/78, miss, multiple hits, instant, parry, Sakura, cap, owner, HP, plugin identity and unequip passed')
 
 
-def replay(g,stock,files,mod,tmp,sk,d,fx,meal=True,ls=None):
+def replay(g,stock,files,mod,tmp,sk,d,fx,meal=True,ls=None,spirit_check=spirit):
     import unicorn as uc
     from unicorn import arm_const as arm
     table=g.get(g.get(0x18583a8)+28)
     tick,hits=install(g,files,tmp,meal)
     series=len(d)==7513
-    shops(g,stock,files,mod,series,meal)
+    jewel_levels=series and d[10044-2638][2]==1
+    low_blood=3303 if jewel_levels else 3308
+    shops(g,stock,files,mod,series,meal,jewel_levels)
     if series:monnyan(g,meal)
     meals=meal_records(g,files)
     def exercise(c,run,equip,base,h,p,out,mgr,draws,cursor,menu):
@@ -320,20 +335,25 @@ def replay(g,stock,files,mod,tmp,sk,d,fx,meal=True,ls=None):
         update(2);stash();update()
         assert not flags() and not use(16129) and combine()==10 and recovery()==0x41200000
         if ls:
-            update(2);spirit(g,ls,p,desc,equip,update)
+            update(2);spirit_check(g,ls,p,desc,equip,update,d[10150-2638][2]==1)
         if len(d)==7513:
-            update(2);equip([3250]);stash(16225);update()
+            update(2);equip([3249 if jewel_levels else 3250]);stash(16225);update()
             assert has(168) and not has(169) and not has(334)
             update(2);assert not has(168) and has(169)
             equip([])
+        if b'FZ: ticket shop' in files[NRO]:
+            update(2);stash(16235);update();assert not flags() and count(16235)==3
+            update(2);stash(16235,16234);update();update(6)
+            assert flags()=={84} and count(16234)==2 and count(16235)==3
         update(2);stash(16129,16234)
         for addr,val in [(table+100,2991),(table+108,0)]:
             saved=g.get(addr);g.put(addr,val);update()
             assert not use(16129) and count(16234)==3 and not flags()
             update(2);g.put(addr,saved)
-        g.put(desc+8,12010099);equip([3296,0,0,10044,10044,0,3308]);update();update(6)
+        g.put(desc+8,12010099);equip([3296,0,0,10044,10044,0,low_blood]);update();update(6)
         logged=[msg for _,msg in g.logs if msg.startswith('FZ: quest=12010099 gear=')]
-        assert len(logged)==1 and all(row in logged[0] for row in ('(224, 10, 31)','(211, 10, 336)','(216, 10, 343)')),logged
+        expected=((224,2,31),(211,1,336),(216,1,343)) if jewel_levels else ((224,10,31),(211,10,336),(216,10,343))
+        assert len(logged)==1 and all(str(row) in logged[0] for row in expected),logged
         assert count(16234)==2 and flags()=={31,84,336,343} and g.half(h+826)==156
         assert use(16129);eat(16129);update()
         assert count(16129)==2 and count(16234)==2 and g.half(h+826)==171 and has(336)
@@ -421,7 +441,7 @@ def replay(g,stock,files,mod,tmp,sk,d,fx,meal=True,ls=None):
                     assert g.half(h+826)==100+bonus,(minute,stats())
         update(4);assert baseline==stats() and not flags()
         assert not g.run(0xe0da0,peers+128,258)
-        for gear,expected in [([3308,2861],{228,343}),([3309],{344}),([3303,3308],{344}),([2868,2868],{235})]:
+        for gear,expected in [([low_blood,2861],{228,343}),([3309],{344}),([3303,3308],{344}),([2868,2868],{235})]:
             equip(gear);old=flags();assert old==expected,(gear,old)
             rows=bytes(c.mem_read(out+928,60))
             stash(16210,16105,16103);update();eat(16105)
@@ -434,11 +454,12 @@ def replay(g,stock,files,mod,tmp,sk,d,fx,meal=True,ls=None):
         def active():return [(e,t,n) for e,t,*_,n in struct.iter_unpack('<HH8b',c.mem_read(out+4,77*12)) if t]
         def stat():
             run(0xe23c8,h,p,0,0);run(0xe3ff8,h,p);return g.half(h+826),g.half(h+828)
-        equip([]);stash(16210,16104);update();eat(16104)
+        # Use Guts here: the Bloodsuck song overrides the armor test's +1, as checked above.
+        equip([]);stash(16231,16104);update();eat(16104)
         def equipment(*args):
             ids=equip(*args)
             if len(ids)==30:
-                assert has(344) and recovery()==0x41f00000 and 344 not in ids
+                assert has(192) and recovery()==0x41f00000 and 192 not in ids
             return ids
         armor_pages(g,sk,fx,d,c,run,equipment,h,p,out,mgr,draws,cursor,menu,active,stat,world_points=True)
         update(2);assert not flags() and recovery()==0x41200000
@@ -465,5 +486,6 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory(dir=mod.parent) as tmp:
         for meal in (True,False):
             absent=RETIRED if len(d)==7513 else RETIRED|set(range(3255,3289))
-            g=check_sdk(args.game,mod.parent,files,expected,[],None,retired=absent,extra=range(10044,2638+len(d)),recipe_count=474 if len(d)==7513 else 472,consumables=IDS)
+            count=433 if d[10044-2638][2]==1 else 474 if len(d)==7513 else 472
+            g=check_sdk(args.game,mod.parent,files,expected,[],None,retired=absent,extra=range(10044,2638+len(d)),recipe_count=count,consumables=IDS)
             replay(g,read(base),files,mod,Path(tmp),rows(files[SKILL],0x42080000,'<IB7H'),d,rows(files[EFFECT],0x42080000,'<I14B'),meal=meal)

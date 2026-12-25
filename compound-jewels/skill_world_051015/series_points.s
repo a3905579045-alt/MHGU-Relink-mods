@@ -5,6 +5,20 @@
 .section .p\address,"ax"
 .endm
 
+@ Retain the quest/weapon filters and GU's roll. Super permits roll silver first.
+site 0x3885a0
+    cmp r9,#2
+    subeq r6,r6,#17
+    movw r7,#3272
+    cmp r6,r7
+    movlo r7,#10
+    movhs r7,#5
+    add r8,r7,#1             @ inclusive range: base + rand16 % (base + 1)
+site 0x3885ec
+    mov r7,#5
+    mov r9,#0
+    b 0x3885b8               @ second roll uses the gold range
+
 @ Include Fortress III and Spirit in the item lookup and both inventory passes.
 site 0x194238
     movw r2,#(10151-2638)

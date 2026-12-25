@@ -5,15 +5,25 @@ from verify_equipment_traits import EQUIPMENT_HOOKS, init_tables, make_quest_act
 from verify_equipment_registry import install_fake_heap
 from verify_compat import PATCH, PLUGINS, find_service, replay_image
 
+WOLF = 'em098_immortal_zinogre.nro'
+OLD_SDK_MHXR = 'mhxr-monsters-MOD-旧SDK版(ede5fde)'
+OLD_SDK_WOLF = '3c2001812e4c2e9c6fce61e8ce7de8fb54f2e8a84e0e85af689c81307f2b88e3'
+
 
 def bloodsuck(game, files, sdk, mhxr, tmp, heal_only=False):
     jewel = tmp / 'bloodsuck.nro'
     jewel.write_bytes(files[PLUGINS+jewel.name])
-    wolf = tmp / 'em098_immortal_zinogre.nro'
+    wolf = tmp / WOLF
     with zipfile.ZipFile(mhxr) as z:
         plugin = z.read('mhxr-monsters/'+PLUGINS+wolf.name)
-        assert hashlib.sha256(plugin).hexdigest() == ('7b71dd0d6153256f7912bfd5fd000086a81617034d79285b86d1bb1066fc9907'
-            if mhxr.name=='mhxr-monsters-MOD (2).zip' else 'f4c24d93a95730c15f31850da1333206f77b50a11978e24531cd41a62ee5620d')
+        # The media calls around GU's 0x2a451c heal moved between builds.
+        digest,media={
+            OLD_SDK_MHXR:(OLD_SDK_WOLF,(0x164f0,0x16250,0x165b0,0x11b18,0x16194)),
+            'mhxr-monsters-MOD (2)':('7b71dd0d6153256f7912bfd5fd000086a81617034d79285b86d1bb1066fc9907',
+                                     (0x164d0,0x16260,0x16590,0x11b28,0x161a4)),
+        }.get(mhxr.stem,('f4c24d93a95730c15f31850da1333206f77b50a11978e24531cd41a62ee5620d',
+                          (0x163b0,0x16140,0x16470,0x11a08,0x16084)))
+        assert hashlib.sha256(plugin).hexdigest()==digest
         wolf.write_bytes(plugin)
         weapons = {'app:/'+n.split('/romfs/')[1]:z.read(n) for n in z.namelist()
                    if n.startswith('mhxr-monsters/romfs/nativeNX/table/equipment/weapon/em098_w')}
@@ -59,7 +69,7 @@ def bloodsuck(game, files, sdk, mhxr, tmp, heal_only=False):
         g.put(em+0x2b0bc,0x4000000)
         c.mem_map(0x42a4000,4096)
         g.put(0x42a451c,0xe51ff004);g.put(0x42a4520,0x2a451c)
-        for off in (0x163b0,0x16140,0x16470,0x11a08,0x16084):
+        for off in media:
             g.stub(em+off,lambda *_:1)
         report = g.get(find_service(g,b'mhgu::HunterDamageV2',b'HDM2')+4)
         event = g.alloc(36)

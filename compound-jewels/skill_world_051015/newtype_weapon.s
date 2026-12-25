@@ -7,6 +7,14 @@
 
 @ Position-independent replacement for the old extended-weapon probes.
 @ Use the same always-installed SDK pair as Chifu, not optional damage numbers.
+.ifdef F1439
+.equ guard,0x183e40
+.equ sets,0x1907ec
+.equ select,0x10ef84
+.equ lookup,0x10cacc
+.equ sdk_size,0x1d8000
+.else
+.equ sdk_size,0x1b8000
 .ifdef SERIES
 .equ guard,0x16df50
 .equ sets,0x17a230
@@ -23,6 +31,7 @@
 .equ clear,0x10c72c
 .equ first_call,0xebfff99a
 .equ last_branch,0xeafff95a
+.endif
 .endif
 site 0x0
 start:
@@ -59,8 +68,21 @@ start:
     add r2,r1,r2
     cmp r2,r1
     blo reject
+.if SITE == 0x550
+    @ Rewards run after all plugins load. The entire Series SDK must fit in one Relink arena.
+    ldr r3,=(0x03e00000-sdk_size)
+    cmp r1,r3
+    bls 2f
+    cmp r1,#0xf0100000
+    blo reject
+    ldr r3,=(0xf8100000-sdk_size)
+    cmp r1,r3
+    bhi reject
+2:
+.else
     cmp r2,pc
     bhs reject
+.endif
     ldr r3,[r0,#4]
     cmp r3,r2
     bne reject
@@ -115,11 +137,26 @@ accept:
 .endif
 .ltorg
 checks:
+.if SITE == 0x550
+.ifdef F1439
+    .word 0x40,0xd09858cc, 0x44,0x76c10640, 0x48,0x37fcc889, 0x4c,0x66c71b98, 0x50,0xabec6430
+.else
+    .word 0x40,0x179b044b, 0x44,0xd6e7e4e4, 0x48,0x652aca83, 0x4c,0x65ae7767, 0x50,0x5aa900be
+.endif
+.endif
     .word guard,0xe92d4ff0, guard+4,0xe28db01c
     .word sets,0xe92d4df0, sets+4,0xe28db018
+.ifdef F1439
+    .word select,0xe92d4c10, select+4,0xe28db008
+    .word select+12,0xeb00018d, select+96,0xea00013c, select+104,0xe5c4004c
+.if SITE == 0x1578 || SITE == 0x1e84
+    .word lookup,0xe92d4bf0, lookup+4,0xe28db018
+.endif
+.else
     .word select,0xe92d4850, select+4,0xe28db008
     .word select+12,first_call, select+96,last_branch, clear,0xe5840008
 .if SITE == 0x1578 || SITE == 0x1e84
     .word lookup,0xe92d4c10, lookup+4,0xe28db008
+.endif
 .endif
     .word 0

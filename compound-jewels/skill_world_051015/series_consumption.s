@@ -6,6 +6,18 @@
 .section .p\address,"ax"
 .endm
 
+@ Series only installs its SDK attack handler on demand. Always chain
+@ main+e1fe4 and validate its native prologue or an existing Forge jump.
+@ Keep sl intact for the SDK weapon and guard paths.
+site 0x4c8
+    add r5,r0,r2
+site 0x4d8
+    mov r1,r7
+site 0x4f8
+    add r1,r0,#0x14
+site 0x510
+    cmp r0,r4
+
 @ em107 wraps the call to GU's sharpness handler, not the handler itself.
 @ Do not replace its damage adjustments. Recognize only its forwarded call.
 site 0x728

@@ -32,3 +32,25 @@
 !/skill_world_051015/*/src/
 !/skill_world_051015/*/src/**/
 !/skill_world_051015/*/src/**/*.rs
+
+# 点数珠 WASM、历史运行时模组和离线测试
+!/skill_world_051015/wasm_points/
+!/skill_world_051015/wasm_points/points.c
+!/skill_world_051015/wasm_points/*.h
+!/skill_world_051015/verify_wasm_points.cjs
+!/skill_world_051015/verify_*.lua
+!/skill_world_051015/live_song_tickets.py
+!/skill_world_051015/probe_runtime_*.lua
+!/skill_world_051015/jewel_sheet/
+!/skill_world_051015/jewel_sheet/build.mjs
+!/skill_world_051015/runtime_mods/
+!/skill_world_051015/runtime_mods/*.lua
+!/skill_world_051015/runtime_mods/hunts.csv
+!/skill_world_051015/runtime_mods/ingredients.json
+!/skill_world_051015/runtime_mods/说明.txt
+!/skill_world_051015/runtime_mods/frontier-sdk/
+!/skill_world_051015/runtime_mods/frontier-sdk/LICENSE
+!/skill_world_051015/runtime_mods/gu-levels/
+!/skill_world_051015/runtime_mods/gu-song-tickets/
+!/skill_world_051015/runtime_mods/*/mod.ini
+!/skill_world_051015/runtime_mods/*/*.lua

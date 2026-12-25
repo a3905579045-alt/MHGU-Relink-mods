@@ -188,6 +188,13 @@ def armor_pages(g,sk,fx,d,c,run,equip,h,p,out,mgr,draws,cursor,menu,active,stat,
         assert equip([0]*6+[2667])==((29,) if world_points else (30,)) and equip([0]*3+[2667])==(31,)
         if world_points:
             equip([0]*6+[10044]);assert stat()==(106,0)
+            if d[10044-2638][2]==1:
+                assert equip([0]*6+[3249])==(329,)
+                for score,expect in ((-4,343),(14,343),(15,344)):
+                    pieces[part]=[(216,score),(94,3)]
+                    equip([0]*(3*i)+[3303])
+                    assert (expect,216,expect-342) in active(),(i,score,active())
+                    equip([]);assert (0 if score<0 else 343 if score<15 else 344,216,score) in active()
         pieces.clear();g.put(part+4,7)
     trees=[1,2,3,4,5,6,7,8,9,10,13,14,15,16,17,18,19,20,21,22,23]
     if dual or extended:trees=[4,5,6,9,10,13,14,16,17,18,19,20,21,22,23,24,25,34,35,70,82]
@@ -221,7 +228,7 @@ def armor_pages(g,sk,fx,d,c,run,equip,h,p,out,mgr,draws,cursor,menu,active,stat,
             ids=equip(mixed,0,38|(39<<8)|(10<<16)|(10<<24))
             assert len(ids)==30 and stat()==(atk+3*(n==30),affinity),(n,active(),stat())
             if n==30:
-                assert active()[29]==(31,224,5)
+                assert active()[29]==(31,224,d[10044-2638][2])
                 c.mem_write(cursor+13,bytes([29,30]));draws.clear();run(0x6307c4,menu,h-4,1,0)
                 assert draws[22,11]==draws[20,1]==2*sk[224][5]
             assert g.get(out+0x408)==0x12345678

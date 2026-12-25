@@ -86,7 +86,7 @@ def battle_rows(c,out,sk,world_points):
 def tests(g,update,sk,fx,d,f,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,dual=None,world_points=False):
     g.put(0x1853f3c,1);g.put(0x1856b18,mgr);g.put(mgr+0x50,base+0x3800)
     def active():
-        return battle_rows(c,out,sk,world_points)
+        return battle_rows(c,out,sk,world_points and d[10044-2638][2]!=1)
     def show(ids,selected=0):
         draws.clear();run(0x5801a8,menu);assert draws[7,23]==len(ids)
         expected=[labels(sk,t)[lv-1]*2 for e,t,lv in active()[:len(ids)]]

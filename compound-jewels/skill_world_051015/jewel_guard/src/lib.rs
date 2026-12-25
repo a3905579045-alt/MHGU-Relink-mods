@@ -266,6 +266,10 @@ fn sdk_session(base: u32) -> Option<u32> {
             0x123e44, 0x122b68, 0x166b38, 0x125268, 0x12429c, 0x8bb64, 0x1242e8, 0xf511c, 0xf5170,
             0xe5c400dc,
         ), // Series Z 5.0
+        0x2e68 => (
+            0x132e68, 0x131b8c, 0x17c22c, 0x13428c, 0x1332c0, 0x95400, 0x13330c, 0xff13c, 0xff190,
+            0xe5c400dc,
+        ), // Frontier 202612231439
         _ => return None,
     };
     let sdk = target.checked_sub(entry)?;

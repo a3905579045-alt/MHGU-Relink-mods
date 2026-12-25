@@ -7,6 +7,18 @@
 
 @ Change only Chifu's version-specific SDK references, not its guard tests.
 @ Use the equipment-set entry instead of the hit-stop entry shared with Douba.
+.ifdef F1439
+.equ probe,  0x183e40
+.equ sets,   0x1907ec
+.equ attack, 0x191ef0
+.equ lookup, 0x109244
+.equ select, 0x10ef84
+.equ settle, 0x184474
+.equ second, 0x184570
+.equ clear,  0x10efec
+.equ call_lo,0x018d
+.equ tail_lo,0x013c
+.else
 .ifdef SERIES
 .equ probe,  0x16df50
 .equ sets,   0x17a230
@@ -29,6 +41,7 @@
 .equ clear,  0x10c72c
 .equ call_lo,0xf99a
 .equ tail_lo,0xf95a
+.endif
 .endif
 
 site 0x40c
@@ -56,14 +69,34 @@ site 0x4b4
     movt r3,#:upper16:attack
 site 0x5ac
     movw r0,#:lower16:select
+.ifdef F1439
+    movw r2,#0x4c10
+    movt r0,#:upper16:select
+    movt r2,#0xe92d
+    ldr r1,[sl,r0]
+    nop
+.endif
 site 0x5cc
     movw r1,#:lower16:(select+12)
     movw r2,#call_lo
+.ifdef F1439
+    movt r1,#:upper16:(select+12)
+    movt r2,#0xeb00
+.endif
 site 0x5e8
     movw r1,#:lower16:(select+96)
     movw r2,#tail_lo
+.ifdef F1439
+    movt r1,#:upper16:(select+96)
+    movt r2,#0xea00
+.endif
 site 0x604
     movw r1,#:lower16:clear
+.ifdef F1439
+    movw r2,#0x4c
+    movt r1,#:upper16:clear
+    movt r2,#0xe5c4
+.endif
 site 0x67c
     movw r7,#(attack-probe)
 site 0x69c
@@ -74,12 +107,16 @@ site 0xb9c
     movw r0,#:lower16:settle
     movt r0,#:upper16:settle
 @ Both settlement paths use r4 for the actor. Replay exactly the displaced
-@ instructions: the SDK now keeps the clear flag in r8, not r1 / [sp+4].
+@ instructions: the SDK keeps the clear flag in r9 (1439) or r8 (Series).
 site 0xb5c
+.ifdef F1439
+    movt r0,#0xe5c9
+.else
 .ifdef SERIES
     movt r0,#0xe5c8
 .else
     movt r0,#0xe5c1
+.endif
 .endif
 site 0xb88
 .ifdef SERIES
@@ -103,10 +140,14 @@ site 0xbb8
 site 0xf00
     add r0,r2,#(second-settle+8)
 site 0x1d04
+.ifdef F1439
+    strb r0,[r9]
+.else
 .ifdef SERIES
     strb r0,[r8]
 .else
     strb r0,[r1]
+.endif
 .endif
 site 0x1d24
 .ifdef SERIES

@@ -19,7 +19,7 @@ fn order(owner: u32, cursor: u32) -> Order {
     }
     let row = owner + 10452 + 48 * slot;
     let product = read::<u16>(row + 2);
-    if !matches!(product, 2991..=3330 | 10044..=10148) && !(END == 474 && matches!(product, 10149 | 10150)) {
+    if !matches!(product, 2991..=3330 | 10044..=10148) && !(matches!(END, 433 | 474) && matches!(product, 10149 | 10150)) {
         return Order::Native;
     }
     let index = u32::from(read::<u16>(row + 4));

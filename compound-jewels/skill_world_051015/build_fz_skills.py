@@ -135,16 +135,17 @@ def add_skills(files, fz, dat, series):
         require(len(flags)<=8 and all(0<i<352 for i in flags), f'Effect overflow {ident}')
         bits += struct.pack('<8H',*flags,*([0]*(8-len(flags))))
         name = local_name(original,'chS').replace('３０','30').replace('状態','状态')
-        name = name if fruit else '歌券·'+name.replace('【多种】','·多种')
+        if not fruit:
+            name = '歌券：'+name if series else '歌券·'+name.replace('【多种】','·多种')
         desc = '任务中食用，替换原果实。' if fruit else '只带一种，任务开始消耗1张。'
         if series:
-            desc = '猫猫探险获得，任务中食用。' if fruit else '武器之证：5金或10银换1张'
+            desc = '猫猫探险获得，任务中食用。' if fruit else '2金或4银换1张，不可混用'
         desc += '\r\n'+text[:14]+(('\r\n'+text[14:]) if len(text)>14 else '')
         def languages(s):return dict(chS=s,chT=traditional(s),eng=s,jpn=s)
         items.append(dict(template, id=ident, sort_id=ident, name=languages(name), description=languages(desc),
                           buy_price=0 if series else price, sell_price=price//10, icon_type=8 if fruit else 36, icon_color=color,
                           eatable=fruit, show_window=fruit, max_carry=5))
-        source_text = '猫猫探险队：随机1颗，3%再随机1颗' if fruit else '杂货店：5金或10银武器之证换1张，可混用，不收钱'
+        source_text = '猫猫探险队：随机1颗，3%再随机1颗' if fruit else '杂货店：2金或4银武器之证换1张，不可混用，优先扣金，不收钱'
         report.append((ident,name,source_text if series else price,text,source or '',fid,'、'.join(map(str,flags)),note))
     files[MANIFEST] = json.dumps({'items':items},ensure_ascii=False,separators=(',',':')).encode()
     for key in SHOPS:
@@ -155,16 +156,24 @@ def add_skills(files, fz, dat, series):
         shop = list(table_rows(raw,0x3f800000,73,'<4I'))
         shop += [(n,i,0,0) for n,i in enumerate(IDS,len(shop))]
         update_member(files,VILLAGE,key,pack(0x3f800000,'<4I',shop))
+    build_plugin(files, bits, series)
+    return report
+
+
+def build_plugin(files, bits, series, tickets=False):
     (ROOT/'target').mkdir(exist_ok=True)
     (ROOT/'target/fz.bin').write_bytes(bits)
     env = os.environ.copy()
     env.pop('MHGU_SPIRIT', None)
+    env.pop('MHGU_TICKETS', None)
     if series:
         env['MHGU_SPIRIT'] = '1'
+    if tickets:
+        env['MHGU_TICKETS'] = '1'
     subprocess.run(['cargo','forge','build','--release'],cwd=ROOT,check=True,env=env)
     plugin = (ROOT/Path(NRO).name).read_bytes()
     require((b'FZ: Extreme LS mismatch' in plugin)==series, 'Wrong Spirit build')
     require((b'FZ: proof exchange ready' in plugin)==series and (b'FZ: MonNyan ready' in plugin)==series, 'Wrong rewards build')
+    require((b'FZ: ticket shop' in plugin)==tickets, 'Wrong ticket build')
     require(plugin[16:20]==b'NRO0' and bits in plugin and b'FZ: fruit and song ready' in plugin, 'Stale FZ plugin')
     files[NRO] = plugin
-    return report

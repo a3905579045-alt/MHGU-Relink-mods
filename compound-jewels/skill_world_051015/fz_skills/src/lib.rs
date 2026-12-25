@@ -1,6 +1,6 @@
 //! Temporary Frontier effects for the local GU 1.4 hunter. Never write the equipment or save lists.
 #![no_std]
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::{Acquire, Relaxed, Release}};
 use mhgu_sdk::sync::Shared;
 
 #[allow(dead_code)]
@@ -37,7 +37,7 @@ struct Hunt {
     attack: i16,
 }
 static CURRENT: Shared<Option<Hunt>> = Shared::new(None);
-static LAST_CUT: Shared<Option<(u32, u32, u32)>> = Shared::new(None);
+static LAST_CUT: Shared<Option<(u32, u32, [u32; 3], u32)>> = Shared::new(None);
 
 fn hunter() -> Option<(u32, u32, u32)> {
     let m = global(0x1885b58);
@@ -181,54 +181,104 @@ fn apply(mut s: Hunt, quest: u32) {
     }
 }
 
-// Series Z 5.0 owns the yellow gauge. Identify its three live callbacks and build
-// before touching the private atomics; never replace a weapon hook or a file.
-fn extreme_ls() -> Option<u32> {
-    let base = global(0x119f578).checked_sub(0x8768)?;
-    if base & 0xffff != 0 || !matches!(base, 0x03200000..0x03e00000 | 0xf0100000..0xf8100000) {
+// Verify all three live callbacks before reading either private gauge layout.
+fn extreme_ls() -> Option<(u32, bool)> {
+    let hit = global(0x119f578);
+    let modern = hit & 0xffff == 0x5478;
+    let (offsets, id, size) = if modern {
+        ([0x15478, 0x152c8, 0x13030], [0x1cda4a05, 0x4ddc0e09, 0xdf06fa54, 0xf6d95eca, 0xb4ce79ca], 0x3d000)
+    } else {
+        ([0x8768, 0xb7ec, 0x8618], [0xd980921d, 0xa3989f49, 0x1b2b16e3, 0x96540adf, 0x2bdb79fa], 0x37000)
+    };
+    let base = hit.checked_sub(offsets[0])?;
+    if base & 0xffff != 0 || !(0x03200000..=0x03e00000-size).contains(&base)
+        && !(0xf0100000..=0xf8100000-size).contains(&base) {
         return None;
     }
-    for (site, off) in [(0x119f574, 0x8768), (0x119ed98, 0xb7ec), (0x119ee7c, 0x8618)] {
+    for (site, off) in [0x119f574, 0x119ed98, 0x119ee7c].into_iter().zip(offsets) {
         if global(site) != 0xe51ff004 || global(site + 4) != base + off {
             return None;
         }
     }
-    (read::<[u32; 5]>(base + 0x40) == [0xd980921d, 0xa3989f49, 0x1b2b16e3, 0x96540adf, 0x2bdb79fa]
-        && read::<u32>(base + 0x5a88) == 0x2f600 && read::<u32>(base + 0x8bac) == 0x2c840)
-        .then_some(base)
+    let layout = if modern {
+        read::<u32>(base + 0xa678) == 0x2f898 && read::<u32>(base + 0x1589c) == 0x24778
+    } else {
+        read::<u32>(base + 0x5a88) == 0x2f600 && read::<u32>(base + 0x8bac) == 0x2c840
+    };
+    (layout && read::<[u32; 5]>(base + 0x40) == id).then_some((base, modern))
+}
+
+fn try_lock(addr: u32, f: impl FnOnce() -> Option<()>) -> Option<()> {
+    let lock = unsafe { AtomicU8::from_ptr(addr as *mut u8) };
+    lock.compare_exchange(0, 1, Acquire, Relaxed).ok()?;
+    let result = f();
+    lock.store(0, Release);
+    result
+}
+
+// 1439 keys each of four gauges by a HunterParty token. Use its resolver
+// and lock order; skip a busy frame rather than touching another player's bar.
+fn party_cut(base: u32, s: Hunt) -> Option<()> {
+    let resolve: unsafe extern "C" fn(*mut [u32; 3], u32) = unsafe { core::mem::transmute(base + 0x26610) };
+    let mut token = [0, 0, 0xff00];
+    unsafe { resolve(&mut token, s.actor) };
+    token[2] &= 0xffff;
+    let slot = token[2] & 255;
+    if slot >= 4 || token[0] != s.actor || token[2] >> 8 != 1 {
+        return None;
+    }
+    let owner = base + 0x39ea8 + slot * 44;
+    try_lock(owner + 40, || try_lock(owner + 12, || {
+        if read::<u32>(owner + 16) != 1 || read::<u32>(owner) != token[0]
+            || read::<u32>(owner + 4) != token[1] || read::<u16>(owner + 8) != token[2] as u16 {
+            return None;
+        }
+        boost_cut(s, token, owner + 20, owner + 28, || true);
+        Some(())
+    }))
 }
 
 fn spirit(s: Hunt) {
     static WARNED: AtomicBool = AtomicBool::new(false);
-    static APPLIED: AtomicBool = AtomicBool::new(false);
-    if read::<u8>(s.equip + 1236) != 7 || unsafe { gu!(0x2864c4, s.actor, 592) } == 0 {
+    if read::<u8>(s.equip + 1236) != 7 || read::<i16>(s.actor + 5078) <= 0
+        || unsafe { gu!(0x2864c4, s.actor, 592) } == 0 {
         LAST_CUT.with(Option::take);
         return;
     }
-    let Some(base) = extreme_ls() else {
+    let Some((base, modern)) = extreme_ls() else {
         LAST_CUT.with(Option::take);
         if !WARNED.swap(true, Relaxed) {
             log::warn!("FZ: Extreme LS mismatch; cut bonus disabled");
         }
         return;
     };
-    let gauge = |offset: u32| unsafe { AtomicU32::from_ptr((base + 0x35000 + offset) as *mut u32) };
-    let owner = gauge(24);
-    let cut = gauge(12);
+    if modern {
+        if party_cut(base, s).is_none() {
+            LAST_CUT.with(Option::take);
+        }
+    } else {
+        let owner = unsafe { AtomicU32::from_ptr((base + 0x35018) as *mut u32) };
+        boost_cut(s, [0; 3], base + 0x3500c, base + 0x35010, || owner.load(Relaxed) == s.actor);
+    }
+}
+
+fn boost_cut(s: Hunt, token: [u32; 3], addr: u32, flash: u32, owned: impl Fn() -> bool) {
+    static APPLIED: AtomicBool = AtomicBool::new(false);
+    let cut = unsafe { AtomicU32::from_ptr(addr as *mut u32) };
     LAST_CUT.with(|last| {
         let now = cut.load(Relaxed);
-        if owner.load(Relaxed) != s.actor || now > 850 || read::<i16>(s.actor + 5078) <= 0 {
+        if !owned() || now > 850 {
             *last = None;
             return;
         }
         // shortcut: sample net gains per frame; use a weapon event if a release and hit ever share a frame.
-        let prev = last.replace((s.actor, s.equip, now));
-        if let Some((a, e, old)) = prev && (a, e) == (s.actor, s.equip) && old < now && now < 850 {
+        let prev = last.replace((s.actor, s.equip, token, now));
+        if let Some((a, e, t, old)) = prev && (a, e, t) == (s.actor, s.equip, token) && old < now && now < 850 {
             let next = (now + (now - old)).min(850);
-            if owner.load(Relaxed) == s.actor && cut.compare_exchange(now, next, Relaxed, Relaxed).is_ok() {
-                *last = Some((a, e, next));
+            if owned() && cut.compare_exchange(now, next, Relaxed, Relaxed).is_ok() {
+                *last = Some((a, e, token, next));
                 if next == 850 {
-                    gauge(16).store(60f32.to_bits(), Relaxed);
+                    unsafe { AtomicU32::from_ptr(flash as *mut u32) }.store(60f32.to_bits(), Relaxed);
                 }
                 if !APPLIED.swap(true, Relaxed) {
                     log::info!("FZ: Extreme LS cut x2: {old} -> {now} -> {next}");

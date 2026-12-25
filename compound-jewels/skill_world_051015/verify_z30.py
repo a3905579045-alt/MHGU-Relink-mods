@@ -108,6 +108,7 @@ def charms(g,decorations,skills,last,baseline=False,levels=False,inherited=()):
         assert bytes(c.mem_read(record,40))==before
     set_charm(3,(2667,2991,2995)); g.run(0xddd48,record)
     expected=({18:3,70:3,144:1} if compressed else {18:7,70:7,144:2}) if levels else {18:20,70:10,144:10 if compressed and not inherited else 20}
+    if inherited and decorations[2991-2638][2]==1:expected[144]=2
     assert dict(struct.iter_unpack('<Hbx',c.mem_read(record+44,12)))==expected
     g.put(g.get(mgr+316)+100,224)
     set_charm(3,(3331,0,0),243,70);g.run(0xddd48,record);g.run(0x580520,owner,record,0)

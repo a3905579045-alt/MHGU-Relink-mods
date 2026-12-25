@@ -49,6 +49,7 @@ class Session(BoxGame):
 
 
 def check_exchange(g,files,tmp):
+    from gu_replay import arm
     from verify_fz_skills import NRO, HOOKS, REWARDS, attach_fz, expedition
     path=tmp/Path(NRO).name
     path.write_bytes(files[NRO]);attach_fz(g,path,HOOKS|REWARDS)
@@ -56,7 +57,15 @@ def check_exchange(g,files,tmp):
     c,owner=g.cpu,g.alloc(2048)
     money,pouch,button=g.get(0x1897f78)+36,g.get(0x18584b8),g.get(0x188c670)+27644
     render=(0x65e5bc,0x65cbc4,0x65cba0,0x561460,0x560d3c,0x3f8634,0x3f8678)
-    for addr in render:g.stub(addr,lambda *_:0)
+    guides=[]
+    def guide(kind,bank,group,row):
+        if (kind,bank,group,row)==(4,0,1,14):
+            sp=c.reg_read(arm.UC_ARM_REG_SP)
+            assert g.get(sp)==0 and g.get(sp+4)==1
+            guides.append(g.string(g.get(sp+8)))
+        else:guides.append((bank,group,row))
+    g.stub(render[0],guide)
+    for addr in render[1:]:g.stub(addr,lambda *_:0)
     sounds=[];g.stub(0x54f260,lambda _,sound,*args:sounds.append(sound))
     g.put(money,0);g.put(owner+4,0x103)
     g.run(0x54ed74,owner+60);g.run(0x54edec,owner+60,8,1,0);g.run(0x54ee34,owner+60,1,3)
@@ -67,46 +76,89 @@ def check_exchange(g,files,tmp):
     def press(state,sound,key=0x2000):
         cash=g.get(money);sounds.clear();g.put(button,key);g.run(0x72e294,owner)
         assert c.mem_read(owner+5,1)[0]==state and sounds==[sound] and g.get(money)==cash,(g.get(owner+4),sounds,g.logs[-2:])
-    def select(song,mode=0,blocked=False):
-        g.put(owner+132,mode);g.put(owner+174,song);g.run(0x72f67c,owner)
+    short='请选择要购买的道具。\r\n<COL FF0000FF>（票数不足）</COL>'
+    def select(song,mode=0,blocked=0):
+        g.put(owner+132,mode);g.put(owner+174,song);guides.clear();g.run(0x72f67c,owner)
         assert g.half(owner+1204)==song and g.get(owner+1208)==0
+        assert g.half(owner+1202)==blocked
+        normal=20 if mode==2 else 10
+        assert guides[-1]==(short if blocked==4 else (1,15,normal+int(blocked==0x20))),guides
         g.run(0x72f13c,owner)
-        assert g.string(g.get(owner+1684)).startswith('歌券·') and '5金或10银' in g.string(g.get(owner+1688))
+        title,detail=(g.string(g.get(owner+off)) for off in (1684,1688))
+        if 3255<=song<=3288:
+            assert '之证' in title and ('3张歌姬票' if song<3272 else '6张歌姬票') in detail,(song,title,detail)
+        else:assert title.startswith('歌券：') and '2金或4银' in detail
         if blocked:return press(1,3)
         press(3,1);assert g.half(owner+1662)==g.half(owner+1664)==1
         press(4,1)
 
     # Smithy material patches must never affect the ticket exchange.
     old=g.get(0x54ff70);g.put(0x54ff70,0xe3a00001)
-    bag((3272,4),(3255,1));select(16201,blocked=True)
-    assert held(3272)==(4,0) and held(3255)==(1,0) and held(16201)==(0,0)
+    if b'FZ: ticket shop' in files[NRO]:
+        for i in (*range(16201,16235),*range(3255,3289)):
+            fee=1 if i>=16201 else 3 if i<3272 else 6
+            bag((16235,fee+1));select(i);press(1,10)
+            assert held(i)==(1,0) and held(16235)==(1,0),i
+            bag();put(16235,fee);select(i,2);press(1,10)
+            assert held(i)==(0,1) and held(16235)==(0,0),i
+        bag();g.select([0]*4600,slot=2)
+        bag((3272,2),(3255,4),(16235,1));select(16201);press(1,10)
+        assert held(16235)==(0,0) and held(3272)==(2,0) and held(3255)==(4,0)
+        select(3274,blocked=4);select(3257,blocked=4)
+        bag((16235,2));put(16235,3);select(3288,2,blocked=4)
+        assert held(16235)==(2,3) and held(3288)==(0,0)
+        put(16235,1);select(3288,2);blocked=g.hooks[PUT];g.stub(blocked,lambda *_:5)
+        press(1,3);c.hook_del(g.traps.pop(blocked))
+        assert held(16235)==(2,4) and held(3288)==(0,0)
+        select(3288,2);press(1,10);assert held(16235)==(0,0) and held(3288)==(0,1)
+        bag();g.select([0]*4600,slot=2)
+        print('Ticket shop: 68 x pouch and box, 1/3/6, priority, insufficient, mixed storage, refund passed')
+    # Each weapon's proof must pay on its own from the SDK box.
+    for proof in range(3255,3289):
+        bag();put(proof,4 if proof<3272 else 2);select(16201);press(1,10)
+        assert held(proof)==(0,0) and held(16201)==(1,0),proof
+    for silver in (2,3):
+        bag((3272,1),(3255,silver));select(16201,blocked=4)
+        assert held(3272)==(1,0) and held(3255)==(silver,0) and held(16201)==(0,0)
+    # Same page: the shortage message follows the cursor, never an ordinary item.
+    g.run(0x54ee34,owner+60,2,3);g.put(owner+174,1|(16234<<16))
+    c.mem_write(owner+73,b'\x01');g.run(0x72f67c,owner);assert guides[-1]==short
+    language=g.get(0x188ca48)+165
+    c.mem_write(language,b'\x07');g.run(0x72f67c,owner);assert '（票數不足）' in guides[-1]
+    c.mem_write(language,b'\x08')
+    c.mem_write(owner+73,b'\x00');g.run(0x72f67c,owner);assert guides[-1]==(1,15,13),guides
+    g.run(0x54ee34,owner+60,1,3)
     put(3272,1);select(16201);g.put(owner+136,1);press(3,2);press(1,2,0x4000)
-    assert held(3272)==(4,1) and held(16201)==(0,0)
+    assert held(3272)==(1,1) and held(16201)==(0,0)
     select(16201);g.put(owner+1662,2);press(1,3)
-    assert held(3272)==(4,1) and held(16201)==(0,0)
-    # Freeze the box after taking four gold from the pouch. No free ticket, no lost proofs.
+    assert held(3272)==(1,1) and held(16201)==(0,0)
+    # Freeze the box after taking one gold from the pouch. No free ticket, no lost proofs.
     select(16201);blocked=g.hooks[0x1995b4];g.stub(blocked,lambda *_:0)
     press(1,3);c.hook_del(g.traps.pop(blocked))
-    assert held(3272)==(4,1) and held(16201)==(0,0)
+    assert held(3272)==(1,1) and held(16201)==(0,0)
     select(16201);press(1,10)
-    assert held(3272)==(0,0) and held(3255)==(1,0) and held(16201)==(1,0)
+    assert held(3272)==(0,0) and held(3255)==(3,0) and held(16201)==(1,0)
     g.put(0x54ff70,old);g.put(money,999999)
-    select(16234,2,blocked=True)
-    for i in range(3256,3265):put(i,1)
+    bag((3273,1),(3255,1))
+    select(16234,2,blocked=4)
+    for i in range(3256,3259):put(i,1)
     select(16234,2);press(1,10)
-    assert all(held(i)==(0,0) for i in range(3255,3265)) and held(16234)==(0,1)
+    assert all(held(i)==(0,0) for i in range(3255,3259)) and held(16234)==(0,1) and held(3273)==(1,0)
     bag((3273,1),(3271,4));put(3288,2)
     select(16234,2);blocked=g.hooks[PUT];g.stub(blocked,lambda *_:5)
     press(1,3);c.hook_del(g.traps.pop(blocked))
     assert held(3273)==(1,0) and held(3271)==(4,0) and held(3288)==(0,2) and held(16234)==(0,1)
     select(16234,2);press(1,10)
-    assert all(held(i)==(0,0) for i in (3273,3271,3288)) and held(16234)==(0,2)
-    bag((16201,5),(3272,5));select(16201,blocked=True)
-    put(1,9999*9999);select(16201,2,blocked=True)
-    assert held(3272)==(5,0) and held(16201)==(5,0)
+    assert held(3273)==(0,0) and held(3271)==(4,0) and held(3288)==(0,1) and held(16234)==(0,2)
+    select(16234,2);press(1,10)
+    assert held(3271)==(0,0) and held(3288)==(0,1) and held(16234)==(0,3)
+    bag((16201,5),(3272,5));select(16201,blocked=0x20)
+    put(1,(10000-2)*9999)  # A song stack and the remaining gold proof occupy two cells.
+    select(16201,2,blocked=0x20)
+    assert held(3272)==(5,0) and held(3288)==(0,1) and held(16201)==(5,0)
     bag();g.select([0]*4600,slot=2)
     for addr in (*render,0x54f260):c.hook_del(g.traps.pop(addr))
-    print('Songs: GU confirmation, cancel, 5 gold, 10 silver, mixed, wrong quantity, capacity, refund and zero zenny passed')
+    print('Songs: chS/chT shortage, cursor, GU confirmation, cancel, all 34 proofs, 2 gold or 4 silver, no mixing, priority, wrong quantity, capacity, refund and zero zenny passed')
 
     # Take an actual generated fruit through GU's MonNyan reward controller and SDK box.
     _,result,loot=expedition(g)
@@ -119,11 +171,12 @@ def check_exchange(g,files,tmp):
     print('MonNyan: generated fruit -> GU result selection -> SDK box passed')
 
 
-def check_purchases(g,arc,guard,added):
+def check_purchases(g,arc,guard,added,jewel_levels=False):
     # Exercise GU's actual page builder, A -> confirmation -> refresh, SDK inventory and zenny.
     g.select([0]*4600,slot=2)
     c,owner=g.cpu,g.alloc(13200)
-    recipes=load_smithy(g,owner,arc,472+len(added))
+    if jewel_levels:added=(10150,)  # 10149 is inventory-only in the level test.
+    recipes=load_smithy(g,owner,arc,433 if jewel_levels else 472+len(added))
     money,pouch=g.get(0x1897f78)+36,g.get(0x18584b8)
     sounds=[]
     render=(0x6fa3d8,0x6f8a08,0x6fde60,0x65e5bc,0x3f8634,0x3f8678)
@@ -220,7 +273,7 @@ def check_purchases(g,arc,guard,added):
     for item in (339,586,303):put(item)
     line=show(10044);press(1);press(10)
     assert state()==(cash-800,0,0,0,0,owned+2) and not g.run(0x19c21c,pouch,586)
-    for item in (2991,3081,3171,3308,10148,2638,*added):
+    for item in (2991,3081,3172 if jewel_levels else 3171,3308,10148,2638,*added):
         r=next(row for row in recipes if row[0]==item)
         for mid,n in zip(r[2::2],r[3::2]):
             if mid:put(mid,n)
@@ -245,7 +298,7 @@ def check_purchases(g,arc,guard,added):
     g.select([0]*4600,slot=2)
     put(339);put(586,2);put(303)
     line=show(10044);assert not g.half(line)
-    for r in recipes[472:]:
+    for r in recipes[len(recipes)-len(added):]:
         for mid,n in zip(r[2::2],r[3::2]):
             if mid:put(mid,n)
     put(1,(9997-3*len(added))*9999);assert not g.run(0x199830,g.box,10044)
@@ -314,7 +367,7 @@ def verify_returns(a,files,session=Session,inherited=(),mhxr='mhxr-monsters-MOD'
     added=(10149,10150) if getattr(a,'series',False) else ()
     if added:
         with tempfile.TemporaryDirectory(dir=a.mod.parent) as tmp:check_exchange(g,files,Path(tmp))
-    if inherited:check_purchases(g,files[SMITHY],files[PLUGINS+'mhgu_jewel_guard.nro'],added)
+    if inherited:check_purchases(g,files[SMITHY],files[PLUGINS+'mhgu_jewel_guard.nro'],added,getattr(a,'jewel_levels',False))
     rec=g.gear+28;g.put(rec+4,1|(50000<<16));g.select([0]*4600)
     assert g.grid(0x143894,0,0)==rec and g.grid(0xdb66c,first=rec)==2
     samples=(2977,2995,3082,3215,10044,10076)+added

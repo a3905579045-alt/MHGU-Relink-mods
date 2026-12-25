@@ -9,7 +9,7 @@ from build_dual import (DECO, EFFECT, SKILL, RESIDENT, FIRST, START, RETURNS, SM
                         RECIPE_FORMAT, archive_members, unpack, messages)
 from verify_compat import ITEM, ITEM_DIR, ITEM_PATH, runtime_items, PATCH, find_service, replay_image
 from verify_returns import verify_returns
-from verify_bloodsuck import bloodsuck
+from verify_bloodsuck import bloodsuck, WOLF, OLD_SDK_MHXR, OLD_SDK_WOLF
 import build_fz_skills as fz
 import verify_fz_skills
 from verify_jewel_guard import Protected, upgrade
@@ -28,11 +28,112 @@ def start(g, path, addr):
     g.run(ex['forge_onInit'], 0, 0, 0, 0, count=80000000)
 
 
-def skills(game, files, plugins, tmp, series=False):
+def install_douba(g, nro, douba, bad_sites, series):
+    # Douba has only three PLT imports and no DT_REL table for gu_replay.load.
+    g.cpu.mem_map(douba, 0x10000)
+    g.cpu.mem_write(douba, nro)
+    g.stub(douba+0x1370, lambda *_: 0)
+    def hook(ret,addr,detour,saved):
+        g.hook(ret,addr,detour,saved)
+        # Forge preserves an existing jump, not the rewritten entry itself.
+        if addr==0xe1fe4 and g.get(addr)==0xe51ff004:
+            g.put(saved,g.get(addr+4))
+        return ret
+    g.stub(douba+0x1380, hook)
+    g.stub(douba+0x1390, lambda *_: 0)
+    before = dict(g.hooks)
+    for bad in (*bad_sites, 0x29cec8, 0x2f2ba4, 0xe1fe4, 0x29de54, 0x29de80):
+        original = g.get(bad)
+        g.put(bad, 0)
+        g.run(douba+0x308)
+        assert g.hooks == before, hex(bad)
+        g.put(bad, original)
+    g.run(douba+0x308)
+    installed = {0x29cec4,0x29de54,0x29de80}
+    if not series:
+        installed.add(0xe1fe4)
+    assert {k for k,v in g.hooks.items() if before.get(k)!=v} == installed
+    for entry in installed:
+        g.put(entry, 0xe51ff004)
+        g.put(entry+4, g.hooks[entry])
+    if not series:
+        g.run(douba+0xcf8)
+
+
+def douba_dash(g):
+    c = g.cpu
+    h, party, quest, gear, vt, flags = [g.alloc(n) for n in (0x4000,128,512,4096,1536,2048)]
+    g.put(0x188ca48,g.alloc(512)); g.put(0x1885b58,party); g.put(party+28,h)
+    g.put(0x188ad90,quest); g.put(quest+80,2)
+    g.put(h,vt); g.put(h+5060,gear); g.put(h+5068,1); g.put(h+5078,100)
+    g.put(h+28,0x3f800000); g.put(gear+4+392,flags)
+    skill = flags+0x3dc+4*(342//32)
+    g.put(skill,1<<(342%32))
+    assert g.run(0x2864c4,h,342)==1
+    drawn, demon = True, False
+    for off in (0x178,0x168,0x210,0x3d8,0x3ac,0x4c4):
+        fn = g.alloc(4); g.put(vt+off,fn)
+        g.stub(fn,lambda *_,o=off: (o==0x178 and drawn) or (o==0x4c4 and demon))
+    for addr in (0x26fca4,0xe79a0,0x3a5ed0): g.stub(addr,lambda *_:0)
+    # Supply a constant base attack. Run the installed skill, GU's stamina and item code.
+    g.stub(0xe1fe4,lambda *_:g.put(gear+830,100))
+    def meter():
+        return struct.unpack('<f',c.mem_read(h+0x13e0,4))[0]
+    def timer():
+        return struct.unpack('<f',c.mem_read(h+0x2904,4))[0]
+    def tick():
+        g.run(g.hooks[0x29cec4],h,until=0x29cec4)
+        drained = meter()
+        c.reg_write(arm.UC_ARM_REG_R4,h); c.reg_write(arm.UC_ARM_REG_S16,0x40000000)  # +2
+        g.run(0x29de54,until=0x29def8)
+        return g.half(gear+830),drained,meter(),timer()
+    for item,duration in ((15,10800),(16,21600)):
+        c.mem_write(h+0x13e0,struct.pack('<ff',500,600))
+        assert tick()==(120,499,499,0)
+        g.put(h+0x2520,item); c.reg_write(arm.UC_ARM_REG_R4,h+0x2520); c.reg_write(arm.UC_ARM_REG_R7,h)
+        g.run(0x2fb0dc,until=0x2fbbf4)
+        assert timer()==duration
+        c.reg_write(arm.UC_ARM_REG_S0,0xc1200000)  # ordinary -10 action cost
+        g.run(0x2a3e50,h,0)
+        assert tick()==(120,499,501,duration-2)
+        drawn = False
+        assert tick()==(100,501,503,duration-4)
+        drawn = True
+        g.put(gear+1236,11)
+        assert tick()==(120,503,505,duration-6)
+        demon = True
+        assert tick()==(120,505,507,duration-8)  # GU's own extra countdown, not 3x
+        demon = False
+        g.put(gear+1236,0); g.put(h+0x2904,0x3f800000)
+        assert tick()==(120,507,509,0) and tick()==(120,508,508,0)
+        drawn = False
+        assert tick()==(100,508,510,0)
+        drawn = True
+    g.put(skill,0); g.put(h+0x2904,0x40000000)
+    assert tick()==(100,510,512,1)
+    print('ARM: Douba x1.20, both Dash Juices x2 drawn/sheathed, Demon Mode cap, regen, expiry and no skill passed')
+
+
+def skills(game, files, plugins, tmp, series=False, f1439=False):
     stop, attack, first, second, select, low = (
+        (0x194364, 0x191ef0, 0x184474, 0x184570, 0x10ef84, 0x348) if f1439 else
         (0x17dd54, 0x17b934, 0x16e444, 0x16e540, 0x1051b4, 0x4c) if series else
         (0x18a11c, 0x187bf4, 0x17a3b4, 0x17a4e0, 0x10cedc, 0x168))
-    g = Game(replay_image(game, files[PATCH]))
+    image = replay_image(game, files[PATCH])
+    if series:
+        # Android log (1): Douba was mapped before the SDK, which chains the tick later.
+        early = Game(image)
+        install_fake_heap(early)
+        install_douba(early,files[DOUBA],0x3240000,(0x29cec4,0x2f2ba0,0xe1fe8),series)
+        early.inline_hooks = early.inline_hooks | {0x29cec4}
+        early.grid_hooks = early.grid_hooks | {0x29cec4}
+        start(early,plugins[SDK],0x32f0000)
+        assert early.get(early.trampolines[0x29cec4]+4)==0x3240714
+        early.run(0x3240cf8)
+        assert early.hooks[0xe1fe4]==0x3240b14
+        proof_rewards(early,files[PROOF],0x32d0000,0x32f0000,f1439)
+        douba_dash(early)
+    g = Game(image)
     install_fake_heap(g)
     sdk = 0x3200000
     start(g, plugins[SDK], sdk)
@@ -40,32 +141,12 @@ def skills(game, files, plugins, tmp, series=False):
     for entry in (0x2f2ba0, 0x148340, 0x29cec4):
         g.put(entry, 0xe51ff004)
         g.put(entry+4, g.hooks[entry])
-
-    # Douba has only three PLT imports and no DT_REL table for gu_replay.load.
-    douba = 0x3400000
-    g.cpu.mem_map(douba, 0x10000)
-    g.cpu.mem_write(douba, files[DOUBA])
-    g.stub(douba+0x1370, lambda *_: 0)
-    g.stub(douba+0x1380, g.hook)
-    g.stub(douba+0x1390, lambda *_: 0)
-    before = dict(g.hooks)
-    for bad in (0x29cec8, sdk+stop, 0x2f2ba4, 0xe1fe4, 0x29de54, 0x29de80):
-        original = g.get(bad)
-        g.put(bad, 0)
-        g.run(douba+0x308)
-        assert g.hooks == before, hex(bad)
-        g.put(bad, original)
-    g.run(douba+0x308)
-    assert {k for k,v in g.hooks.items() if before.get(k)!=v} == {0xe1fe4,0x29cec4,0x29de54,0x29de80}
-    for entry in (0x29cec4, 0xe1fe4):
-        g.put(entry, 0xe51ff004)
-        g.put(entry+4, g.hooks[entry])
-    g.run(douba+0xcf8)
+    install_douba(g,files[DOUBA],0x3400000,(sdk+stop,),series)
 
     chifu = tmp / 'post_chifu.nro'
     chifu.write_bytes(files[CHIFU])
     c = 0x3440000
-    if series:
+    if series and not f1439:
         em = plugins[PLUGINS+'em107_disufiroa.nro'].read_bytes()
         assert hashlib.sha256(em).hexdigest() == '317482e7970027d528c5dc168d81b219889f3916c04c4814220279e76cbb794b'
         target = 0x3bb92e8
@@ -75,13 +156,26 @@ def skills(game, files, plugins, tmp, series=False):
         g.put(0x17842c, target)
     start(g, chifu, c)
     if series:
-        assert g.get(0x178428)==0xe51ff004 and g.get(0x17842c)==target
-        for caller in (target+0x50, 0x178430, target+0x54):
-            g.run(c+0x1b4, 0x2000, caller, until=c+(0x240 if caller==target+0x54 else 0x1e0))
-    assert {sdk+attack, sdk+first, sdk+second, 0x2ad3c4, 0x2ad3a8} <= g.hooks.keys()
+        assert g.hooks[0xe1fe4]==c+0x2300 and sdk+attack not in g.hooks
+        g.put(0xe1fe4,0xe51ff004)
+        for bad in (0,c+0x2301,0x3e00000,0xf8100000):
+            g.put(0xe1fe8,bad)
+            g.run(0x3400cf8)
+            assert g.hooks[0xe1fe4]==c+0x2300
+        g.put(0xe1fe8,c+0x2300)
+        g.run(0x3400cf8)
+        assert g.hooks[0xe1fe4]==0x3400b14
+        g.put(0xe1fe8,0x3400b14)
+        g.run(0x3400cf8)
+        assert g.get(0x3403098)==c+0x2300
+        if not f1439:
+            assert g.get(0x178428)==0xe51ff004 and g.get(0x17842c)==target
+            for caller in (target+0x50, 0x178430, target+0x54):
+                g.run(c+0x1b4, 0x2000, caller, until=c+(0x240 if caller==target+0x54 else 0x1e0))
+    assert {0xe1fe4 if series else sdk+attack, sdk+first, sdk+second, 0x2ad3c4, 0x2ad3a8} <= g.hooks.keys()
     hunter = g.alloc(0x4000)
     g.cpu.reg_write(arm.UC_ARM_REG_R4, hunter)
-    g.cpu.reg_write(arm.UC_ARM_REG_R8, STACK+8)
+    g.cpu.reg_write(arm.UC_ARM_REG_R9 if f1439 else arm.UC_ARM_REG_R8, STACK+8)
     for off, adapter in ((first, 0x1d00), (second, 0x1d24)):
         assert files[CHIFU][adapter:adapter+8] == g.cpu.mem_read(sdk+off,8)
         # Both guard hooks must resume immediately after their two displaced instructions.
@@ -95,7 +189,7 @@ def skills(game, files, plugins, tmp, series=False):
         g.put(STACK+12, 1)
         g.put(STACK, 0x41000000)  # 8.0 seconds
         g.put(hunter, 0x12345678)
-        g.run(sdk+second+8, until=sdk+0x16e5c0)
+        g.run(sdk+second+8, until=sdk+second+0x80)
         assert g.get(hunter) == 0x12345678 and g.get(STACK+8) == g.get(STACK+12) == 0
         assert g.get(hunter+0x2b40) == g.get(hunter+0x14ac) == 0x41000000
     before = set(g.hooks)
@@ -115,67 +209,92 @@ def skills(game, files, plugins, tmp, series=False):
             g.cpu.mem_write(base, files[name])
         for site, end in probes:
             g.run(base+site, 0, 0, 0, until=base+end)
+            high = 0xea000 if f1439 else 0xec000
             reg, delta, reject = {0x78c:(1,0,0x8d0), 0x814:(3,0,0x990),
-                                  0x1578:(0,0xec000+low,0x16f8), 0x1e84:(0,0xec000+low,0x2000)}[site]
+                                  0x1578:(0,high+low,0x16f8), 0x1e84:(0,high+low,0x2000)}[site]
             assert g.cpu.reg_read(REGS[reg])+delta == sdk+select
             if not reg:
                 # Execute the rotated ARM immediate rather than treating it as a literal.
-                assert g.run(base+end, until=base+end+16)+0xec000 == sdk+select
-                assert g.cpu.reg_read(REGS[1]) == sdk+(0x100ff8 if series else 0x108c04)
+                assert g.run(base+end, until=base+end+16)+high == sdk+select
+                assert g.cpu.reg_read(REGS[1]) == sdk+(0x10cacc if f1439 else 0x100ff8 if series else 0x108c04)
             original = g.get(sdk+select+12)
             g.put(sdk+select+12, 0)
             g.run(base+site, 0, 0, 0, until=base+reject)
             g.put(sdk+select+12, original)
     if series:
-        frontier(g,c,0x3820000,hunter)
-        proof_rewards(g,files[PROOF],sdk+select)
+        if f1439:
+            assert g.get(c+0x40f4)==sdk+select
+        frontier(g,c,0x3820000,hunter,f1439)
+        proof_rewards(g,files[PROOF],0xf4ce0000,sdk,f1439)
     print('ARM: SDK first, Douba, both Chifu guard returns, gunlance, four selection probes and mismatch rejection passed')
 
 
-def proof_rewards(g,nro,select):
+def install_proof(g,nro,base):
     c=g.cpu
     # Like Douba, this old plugin has three imports and no DT_REL table.
-    base=0x3980000
     c.mem_map(base,0x10000);c.mem_write(base,nro)
     g.grid_hooks=g.grid_hooks|{0x387998};g.inline_hooks=g.inline_hooks|{0x387998}
     g.stub(base+0x520,lambda *_:0);g.stub(base+0x530,g.hook);g.stub(base+0x540,lambda *_:0)
     g.run(base+0xe4)
     assert g.hooks[0x387998]==base+0x1d0
-    quest,desc,owner,loot,peers,scene,extended=(g.calloc(1,n) for n in (9000,256,256,196,41000,512,64))
+
+
+def proof_rewards(g,nro,base,sdk,f1439=False):
+    c=g.cpu
+    select=sdk+(0x10ef84 if f1439 else 0x1051b4)
+    install_proof(g,nro,base)
+    quest,desc,owner,loot,peers,scene,extended=(g.calloc(1,n) for n in (9000,256,256,196,41000,512,96))
     g.put(0x188ad90,quest);g.put(quest+164,desc);g.put(quest+80,3)
     g.put(0x1885b58,peers);g.put(0x188ca48,scene)
     g.put(owner+92,loot);g.put(owner+96,48);g.put(loot+192,0xdeadbeef)
     weapon=peers+124+1236
     c.mem_write(weapon,b'\x07')
-    expected=g.get(select+12);g.put(select+12,0)
-    assert g.run(0x387998,peers+124)==7 and g.get(base+0x2088)==0
-    g.put(select+12,expected)
+    # Even a matching pair of redirects must not make the probe read outside a plugin arena.
+    for candidate in (0x31f0000,sdk+4,0x3c50000,0xf00f0000,0xf7f50000,0xffff0000,sdk):
+        for entry in (0x2f2ba0,0x148340):
+            g.put(entry,0xe51ff004);g.put(entry+4,(g.hooks[entry]-sdk+candidate)&0xffffffff)
+        if candidate!=sdk:assert g.run(0x387998,peers+124)==7 and g.get(base+0x2088)==0
+    for addr in (0x148344,sdk+0x40,select+12):
+        expected=g.get(addr);g.put(addr,0)
+        assert g.run(0x387998,peers+124)==7 and g.get(base+0x2088)==0
+        g.put(addr,expected)
     def selected(out,*_):
-        if g.get(extended):g.put(out+4,50000);g.put(out+8,extended)
+        if f1439:
+            c.mem_write(out,b'\xa5'*80)
+            g.put(out+76,0 if g.get(extended) else 2)
+            g.put(out+4,50000);g.put(out+44,extended);g.put(out+52,0)
+        elif g.get(extended):g.put(out+4,50000);g.put(out+8,extended)
     if select in g.traps:c.hook_del(g.traps.pop(select))
     g.stub(select,selected)
-    def finish(w,rank=5,level=14,quest_id=10001,kind=0,slots=16):
+    def finish(w,rank=5,level=14,quest_id=10001,kind=0,slots=16,carrier=10):
         g.put(desc+8,quest_id);c.mem_write(desc+13,bytes([kind,level,rank]))
-        c.mem_write(weapon,bytes([w if w<16 else 7]));g.put(extended,w if w>=16 else 0)
+        c.mem_write(weapon,bytes([w if w<16 else carrier]));g.put(extended,w if w>=16 else 0)
         c.mem_write(loot,struct.pack('<HH',339,2)*slots+bytes(4*(48-slots)))
         c.reg_write(arm.UC_ARM_REG_R4,owner);g.run(0x388648,until=0x38864c)
         items=list(struct.iter_unpack('<HH',c.mem_read(loot,192)))
         assert items[:slots]==[(339,2)]*slots and g.get(loot+192)==0xdeadbeef
         return [(i,n) for i,n in items[slots:] if i]
     for j,w in enumerate((0,7,1,11,2,12,3,9,8,14,13,6,4,10,16,17,18)):
-        for rank,level,first in [(3,7,3255),(5,14,3272)]:
+        for rank,level,first,low in [(3,7,3255,10),(5,14,3272,5)]:
             got=finish(w,rank,level)
-            assert len(got)==1 and got[0][0]==first+j and got[0][1] in (2,3),(w,rank,got)
+            assert len(got)==1 and got[0][0]==first+j and low<=got[0][1]<=2*low,(w,rank,got)
+            if w>=16:
+                for carrier in (0,7,9):assert finish(w,rank,level,carrier=carrier)[0][0]==first+j
     assert g.get(base+0x2088)==select
     assert not finish(15) and not finish(5) and not finish(7,rank=1) and not finish(7,slots=48)
     assert finish(7,3,10,1001)[0][0]==3256
-    both=finish(7,5,116,10001,11)
-    assert {i for i,_ in both}=={3256,3273} and all(6<=n<=8 for _,n in both)
+    # Force every remainder, including both inclusive bounds and a wraparound.
+    g.stub(0x3f8344,lambda *_:roll)
+    for roll in (*range(12),65535):
+        assert finish(3,3,7)==[(3261,10+roll%11)]
+        assert finish(2,5,14)==[(3276,5+roll%6)]
+        assert dict(finish(7,5,116,10001,11))=={3256:10+roll%11,3273:5+roll%6}
+    c.hook_del(g.traps.pop(0x3f8344))
     g.put(quest+80,2);assert not finish(7)
-    print('Proof ARM: 17 weapon mappings, silver/gold, dual, SDK signature fallback, ineligible quests and full rewards passed')
+    print(f'Proof ARM {base:#x}: 17 weapons, silver 10..20, gold 5..10, dual, SDK carriers/invalid build, ineligible quests and full rewards passed')
 
 
-def frontier(g,c,w,h):
+def frontier(g,c,w,h,f1439=False):
     cpu=g.cpu
     cpu.reg_write(arm.UC_ARM_REG_C13_C0_3,g.thread)
     party,quest,desc,clock,gear,vt=[g.alloc(n) for n in (128,512,32,128,4096,1024)]
@@ -191,7 +310,7 @@ def frontier(g,c,w,h):
     assert g.get(c+0x40a0)==h and g.get(c+0x4108)==desc
     g.stub(g.get(c+0x4100),lambda *_:0)
     g.stub(g.get(c+0x40fc),lambda *_:0)
-    g.stub(g.get(c+0x40f4),lambda *_:0)
+    g.stub(g.get(c+0x40f4),lambda out,*_:g.put(out+76,2) if f1439 else 0)
     # Route simulated GU guard notifications through the installed stack/cooldown handler.
     g.put(h+12768,1);g.put(gear+1236,3);g.put(vt+360,g.alloc(8))
     for address in (g.get(vt+360),0x26fca4,0xe79a0,0xe1fe4):g.stub(address,lambda *_:0)
@@ -218,9 +337,17 @@ def frontier(g,c,w,h):
     for kind,cost in enumerate((5,1,3,2,0,0,0,2,2,2,0,1,3,2,2,0,3,3,2)):
         assert attack(kind,5)==(200 if cost else 100),kind
         assert g.run(c+0x1b4,h,0x178430)==cost,kind
+    active.add(342)
+    g.put(vt+0x178,g.alloc(8));g.stub(g.get(vt+0x178),lambda *_:drawn)
+    for kind in (2,3):  # Extreme hammer and lance retain their GU weapon IDs.
+        g.put(gear+1236,kind)
+        for drawn,raw in ((False,165),(True,198),(False,165)):
+            g.put(gear+830,65)
+            g.run(g.hooks[0xe1fe4],gear+4,h,0,0,0)
+            assert g.half(gear+830)==raw,(kind,drawn,g.half(gear+830))
     assert not g.run(c+0x1b4,h+16,0x178430)
     active.clear();assert attack(3,10)==100 and not g.run(c+0x1b4,h,0x178430)
-    print('ARM: Chifu 0/1/5/6/10, stacked attack, saturation, melee +100 and sharpness costs passed')
+    print('ARM: Chifu 0/1/5/6/10, saturation, melee +100, sharpness and hammer/lance 165 -> 198 -> 165 passed')
 
     shot,bottle,attrs,out,params=[g.alloc(256) for _ in range(5)]
     g.put(gear+1236,10);g.put(shot,0x17619e8);g.put(shot+4,52);g.put(shot+12,h)
@@ -335,7 +462,7 @@ def catalog(stock, files, series):
         path, key, _, text = messages(files,lang,'itemData')
         other = []
         if series:
-            for table, ids in [('skillTypeData',{207,214,216,218,219}),('skillData',{328,329,341,343,344,346,347,586})]:
+            for table, ids in [('skillTypeData',{207,214,215,216,218,219}),('skillData',{328,329,341,342,343,344,346,347,586})]:
                 arc, tag, _, desc = messages(files,lang,table)
                 old = messages(stock,lang,table)[3]
                 if table=='skillData':old[-1:-1]=['','']
@@ -344,6 +471,9 @@ def catalog(stock, files, series):
                 spirit=1184 if table=='skillData' else 412
                 edits.update((spirit,spirit+1))
                 assert desc[spirit]==('气刃' if lang=='chS' else '氣刃') and desc[spirit+1].count('翻倍')==2
+                douba = desc[685 if table=='skillData' else 431]
+                assert '×1.20' in douba and ('强走' if lang=='chS' else '強走') in douba and '回耐' in douba
+                assert '翻倍' in douba and '收刀' in douba
                 if table=='skillData':
                     edits.update((656,658))
                     assert desc[656:660:2]==['要塞+1','要塞+2']
@@ -375,7 +505,7 @@ def catalog(stock, files, series):
                 assert not any(actual[i-2638]) and r['item_type']==0 and r['sort_id']==i+1
                 assert r['rarity']==(5 if i<3272 else 8) and r['max_carry']==99
                 desc = r['description'][lang].split('\r\n')[0] + '\r\n'
-                desc += '杂货店：5金或10银兑歌券。' if lang=='chS' else '雜貨店：5金或10銀兌歌券。'
+                desc += '2金或4银兑歌券，不混用。' if lang=='chS' else '2金或4銀兌歌券，不混用。'
                 old[2*i+1] = r['description'][lang] = desc
         else:
             old[2*3255:2*3289] = ['dummy']*68
@@ -407,6 +537,8 @@ def series_files(a, files):
     nt = {k:p for k,p in paths if k.startswith((PLUGINS,ITEM_DIR))}
     assert hashlib.sha256(nt[SDK].read_bytes()).hexdigest()==SERIES_SDK
     # The standard MHXR replay uses the standalone archive. Check its inputs against this pack.
+    if hashlib.sha256(nt[PLUGINS+WOLF].read_bytes()).hexdigest()==OLD_SDK_WOLF:
+        a.mhxr=OLD_SDK_MHXR
     with zipfile.ZipFile(a.inputs/(a.mhxr+'.zip')) as z:
         mats=json.loads(z.read('mhxr-monsters/romfs/nativeNX/table/item/em150_materials.json'))['items']
         assert {m['id']:m['name']['chS'] for m in mats if 50052<=m['id']<=50054}=={
@@ -415,7 +547,7 @@ def series_files(a, files):
         assert {50052,50053,50054}<={e['item'] for r in rewards for group in r['groups'] if group['condition']=='capture'
                                    for e in group['entries'] if e['weight']>0 and e['quantity']>0}
         for n in z.namelist():
-            if n.startswith(('mhxr-monsters/'+ITEM_DIR,'mhxr-monsters/romfs/nativeNX/table/equipment/weapon/em098_w')) or n.endswith('/em098_immortal_zinogre.nro'):
+            if n.startswith(('mhxr-monsters/'+ITEM_DIR,'mhxr-monsters/romfs/nativeNX/table/equipment/weapon/em098_w')) or n.endswith('/'+WOLF):
                 assert z.read(n)==(a.newtype/n).read_bytes(), n
     original = archive_members((a.game/RESIDENT).read_bytes())
     def changes(arc):
@@ -464,18 +596,22 @@ def verify(a, tmp):
     expected = pack_ips((k,v) for k,v in records.items() if k not in reward)
     if a.series:
         assert hashlib.sha256(expected).hexdigest()=='1f3c4c78020a4b472d5b144e61dc6923ccec20730f305d4228b90918493381ad'
-        assert hashlib.sha256(files[PATCH]).hexdigest()=='8be7d7f9b98b14ffcce0fbc0db01cd2ec34798ac5b2db2cb72bd24f7c2b34cce'
+        assert hashlib.sha256(files[PATCH]).hexdigest()=='575814fa3c07170e9a05a54ed3623c2706ef0e3ee9a0757bed1092128e6725ec'
         actual = dict(ips_records(files[PATCH],len(text)))
-        assert all(actual[k] == records[k] for k in reward)
+        assert all(actual[k] == records[k] for k in reward-{0x388554})
+        a0,b0=actual[0x388554],records[0x388554]
+        assert a0[:0x4c]==b0[:0x4c] and a0[0x68:0x98]==b0[0x68:0x98] and len(a0)==len(b0)
         assert hashlib.sha256(pack_ips((k,v) for k,v in actual.items() if k not in reward)).hexdigest()=='45722417bbe731435bf0982a75abcc6eda0c12e874045a89043befb9d265fc9e'
         free = b'JewelGuard: free craft compatible' in files[GUARD]
         notes = files['README.txt'].decode('utf-8-sig')
-        assert '暂时停发' not in notes and '原价 500z' not in notes and '5 金或 10 银' in notes and '3%' in notes
+        assert '暂时停发' not in notes and '原价 500z' not in notes and '2 金或 4 银，金银不可混用' in notes and '3%' in notes
         assert all(tag in notes for tag in ('边境五技','要塞珠Ⅲ','气刃珠【2】','474 条配方，60 页','232 条新增'))
         with a.mod.with_name(a.mod.stem+'-技能对照.csv').open(encoding='utf-8-sig') as f:
             sheet=list(csv.reader(f))[1:]
         assert len(sheet)==524 and [(r[3],r[5]) for r in sheet if r[0]=='207']==[('要塞+1','328'),('要塞+2','329')]
         assert [(r[3],r[5]) for r in sheet if r[0]=='206']==[('气刃','592')]
+        assert any(r[5]=='342' and '药效消耗翻倍，收刀也生效' in r[4] for r in sheet)
+        assert all(t in notes for t in ('强走药 G','收刀、拔刀','5～10 张','10～20 张','长枪 51003、大锤 51002'))
         assert ('允许免素材' if free else '限制免素材') in notes.splitlines()[0]
         assert ('制作本包珠子前请先关闭' in notes) != free
     else:

@@ -1,0 +1,762 @@
+[
+  {
+    "id": 21315,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3000,
+    "buy_price": 30000,
+    "icon_type": 12,
+    "icon_color": 2,
+    "name": {
+      "chS": "飞龙种的刚翼",
+      "chT": "飛龍種的剛翼"
+    },
+    "description": {
+      "chS": "飞龙种的象征之翼。\n蕴藏着翱翔天际的跃动之美。\n（旧称：飞龙种的翼Ⅲ）",
+      "chT": "飛龍種的象徵之翼。\n蘊藏著翱翔天際的躍動之美。\n（舊稱：飛龍種的翼Ⅲ）"
+    }
+  },
+  {
+    "id": 25423,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 10000,
+    "buy_price": 100000,
+    "icon_type": 12,
+    "icon_color": 10,
+    "name": {
+      "chS": "冥雷龙的焦鳞",
+      "chT": "冥雷龍的焦鱗"
+    },
+    "description": {
+      "chS": "冥雷龙珍贵的鳞片。微微焦黑，\n或许是受它自身过于强大的\n力量所影响。",
+      "chT": "冥雷龍珍貴的鱗片。微微焦黑，\n或許是受牠自身過於強大的\n力量所影響。"
+    }
+  },
+  {
+    "id": 33353,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3600,
+    "buy_price": 36000,
+    "icon_type": 12,
+    "icon_color": 10,
+    "name": {
+      "chS": "红莲狮子的始壳",
+      "chT": "紅蓮獅子的始殼"
+    },
+    "description": {
+      "chS": "覆盖红莲狮子的始种甲壳。\n坚硬得令人惊叹，寻常冲击\n根本无法留下伤痕。",
+      "chT": "覆蓋紅蓮獅子的始種甲殼。\n堅硬得令人驚嘆，尋常衝擊\n根本無法留下傷痕。"
+    }
+  },
+  {
+    "id": 33354,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3800,
+    "buy_price": 38000,
+    "icon_type": 10,
+    "icon_color": 10,
+    "name": {
+      "chS": "红莲狮子的始牙",
+      "chT": "紅蓮獅子的始牙"
+    },
+    "description": {
+      "chS": "锐利打磨过的红莲狮子始牙。\n获得此物者皆被誉为豪杰。",
+      "chT": "銳利打磨過的紅蓮獅子始牙。\n獲得此物者皆被譽為豪傑。"
+    }
+  },
+  {
+    "id": 40677,
+    "rarity": 5,
+    "max_carry": 99,
+    "sell_price": 5000,
+    "buy_price": 50000,
+    "icon_type": 11,
+    "icon_color": 10,
+    "name": {
+      "chS": "蛇王龙的钢鳞",
+      "chT": "蛇王龍的鋼鱗"
+    },
+    "description": {
+      "chS": "鳞中之王，连最锋利的刀刃也能挡下。\r\n能制作出惊人的装备。",
+      "chT": "鱗中之王，\r\n連最鋒利的刀刃也能擋下。\r\n能製作出驚人的裝備。"
+    },
+    "category_value": 2
+  },
+  {
+    "id": 40678,
+    "rarity": 5,
+    "max_carry": 99,
+    "sell_price": 4000,
+    "buy_price": 40000,
+    "icon_type": 12,
+    "icon_color": 10,
+    "name": {
+      "chS": "蛇王龙的尾鳞",
+      "chT": "蛇王龍的尾鱗"
+    },
+    "description": {
+      "chS": "坚硬却柔韧的鳞片。\r\n可用来制作保护关节要害的柔软防具。",
+      "chT": "堅硬卻柔韌的鱗片。\r\n可用來製作保護關節要害\r\n的柔軟防具。"
+    },
+    "category_value": 2
+  },
+  {
+    "id": 41371,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 22500,
+    "buy_price": 225000,
+    "icon_type": 13,
+    "icon_color": 10,
+    "name": {
+      "chS": "蛇王龙的重胸壳",
+      "chT": "蛇王龍的重胸殼"
+    },
+    "description": {
+      "chS": "发出不祥轰鸣的厚重鳞甲，\n仿佛随时准备撕碎一切接近之物。",
+      "chT": "發出不祥轟鳴的厚重鱗甲，\n彷彿隨時準備撕碎一切接近之物。"
+    }
+  },
+  {
+    "id": 41372,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 17500,
+    "buy_price": 175000,
+    "icon_type": 10,
+    "icon_color": 10,
+    "name": {
+      "chS": "蛇王龙的刚钩爪",
+      "chT": "蛇王龍的剛鉤爪"
+    },
+    "description": {
+      "chS": "掌管生杀大权的刚猛钩爪——\n或者更确切地说，是“生而后死”。",
+      "chT": "掌管生殺大權的剛猛鉤爪——\n或者更確切地說，是「生而後死」。"
+    }
+  },
+  {
+    "id": 41510,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 6930,
+    "buy_price": 69300,
+    "icon_type": 10,
+    "icon_color": 10,
+    "name": {
+      "chS": "狱狼龙的刚爪",
+      "chT": "獄狼龍的剛爪"
+    },
+    "description": {
+      "chS": "能将巨岩击碎的坚硬前爪。",
+      "chT": "能將巨岩擊碎的堅硬前爪。"
+    }
+  },
+  {
+    "id": 41512,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 10120,
+    "buy_price": 101200,
+    "icon_type": 13,
+    "icon_color": 10,
+    "name": {
+      "chS": "狱狼龙的韧尾",
+      "chT": "獄狼龍的韌尾"
+    },
+    "description": {
+      "chS": "兼具韧性与力量的长尾。",
+      "chT": "兼具韌性與力量的長尾。"
+    }
+  },
+  {
+    "id": 50033,
+    "sort_id": 50033,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3700,
+    "buy_price": 37000,
+    "icon_type": 22,
+    "icon_color": 1,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "冰爆发光粘菌",
+      "chT": "冰爆發光粘菌"
+    },
+    "description": {
+      "chS": "共生于爆冰龙的血红低温粘菌。\r\n封存于冰结晶内蓄能引爆，\r\n迸发极寒与爆炎致命震波。",
+      "chT": "共生於爆冰龍的血紅低溫粘菌。\r\n封存於冰結晶內蓄能引爆，\r\n迸發極寒與爆炎致命震波。"
+    }
+  },
+  {
+    "id": 50034,
+    "sort_id": 50034,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3500,
+    "buy_price": 35000,
+    "icon_type": 13,
+    "icon_color": 12,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "爆冰碎龙的霜韧尾",
+      "chT": "爆冰碎龍的霜韌尾"
+    },
+    "description": {
+      "chS": "生满寒冰棘刺的爆冰种韧尾。\r\n横扫间播撒寒气与粘菌，\r\n令战场化作步履维艰的死境。",
+      "chT": "生滿寒冰棘刺的爆冰種韌尾。\r\n橫掃間播撒寒氣與粘菌，\r\n令戰場化作步履維艱的死境。"
+    }
+  },
+  {
+    "id": 50043,
+    "sort_id": 50043,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 4500,
+    "buy_price": 45000,
+    "icon_type": 10,
+    "icon_color": 2,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "命狼龙的刚碧角",
+      "chT": "命狼龍的剛碧角"
+    },
+    "description": {
+      "chS": "如翡翠玉峰般凌厉的双生刚角。\r\n角尖常年缠绕翠绿电弧，\r\n彰显不死雷狼的王者威仪。",
+      "chT": "如翡翠玉峰般凌厲的雙生剛角。\r\n角尖常年纏繞翠綠電弧，\r\n彰顯不死雷狼的王者威儀。"
+    }
+  },
+  {
+    "id": 50044,
+    "sort_id": 50044,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3700,
+    "buy_price": 37000,
+    "icon_type": 10,
+    "icon_color": 2,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "命狼龙的刚碧爪",
+      "chT": "命狼龍的剛碧爪"
+    },
+    "description": {
+      "chS": "蕴含噬命雷毒与巨力的刚爪。\r\n撕裂猎物瞬间即可汲取生机，\r\n令对手愈战愈衰。",
+      "chT": "蘊含噬命雷毒與巨力的剛爪。\r\n撕裂獵物瞬間即可汲取生機，\r\n令對手愈戰愈衰。"
+    }
+  },
+  {
+    "id": 50045,
+    "rarity": 9,
+    "max_carry": 99,
+    "sell_price": 15000,
+    "buy_price": 150000,
+    "icon_type": 17,
+    "icon_color": 2,
+    "name": {
+      "chS": "命狼龙的不死天玉",
+      "chT": "命狼龍的不死天玉"
+    },
+    "description": {
+      "chS": "命狼龙体内极罕见的翡翠天玉。\r\n永不停息脉动着翠雷与生机，\r\n赋予武具不朽之力的秘宝。",
+      "chT": "命狼龍體內極罕見的翡翠天玉。\r\n永不停息脈動著翠雷與生機，\r\n賦予武具不朽之力的秘寶。"
+    },
+    "category_value": 10
+  },
+  {
+    "id": 50052,
+    "sort_id": 50052,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 4100,
+    "buy_price": 41000,
+    "icon_type": 13,
+    "icon_color": 3,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "烈迅龙的刚水刃翼",
+      "chT": "烈迅龍的剛水刃翼"
+    },
+    "description": {
+      "chS": "如高压水刀般锋利的苍蓝刃翼。\r\n挥斩间将水雾压缩为\r\n撕裂装甲的锐利水刃。",
+      "chT": "如高壓水刀般鋒利的蒼藍刃翼。\r\n揮斬間將水霧壓縮為\r\n撕裂裝甲的銳利水刃。"
+    }
+  },
+  {
+    "id": 50053,
+    "sort_id": 50053,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3800,
+    "buy_price": 38000,
+    "icon_type": 13,
+    "icon_color": 3,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "烈迅龙的重裂尾棘",
+      "chT": "烈迅龍的重裂尾棘"
+    },
+    "description": {
+      "chS": "蓄积裂伤毒素与水压的尾棘。\r\n钉入地面即化作猩红棘阵，\r\n令猎物举步维艰。",
+      "chT": "蓄積裂傷毒素與水壓的尾棘。\r\n釘入地面即化作猩紅棘陣，\r\n令獵物舉步維艱。"
+    }
+  },
+  {
+    "id": 50054,
+    "sort_id": 50054,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3500,
+    "buy_price": 35000,
+    "icon_type": 10,
+    "icon_color": 3,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "烈迅龙的重牙",
+      "chT": "烈迅龍的重牙"
+    },
+    "description": {
+      "chS": "如激流漩涡般冷冽坚硬的粗壮重\r\n牙。咬合力极其惊人，即便是湿滑\r\n甲壳也能一击咬碎。",
+      "chT": "如激流漩渦般冷冽堅硬的粗壯重\r\n牙。咬合力極其驚人，即便是濕滑\r\n甲殼也能一擊咬碎。"
+    }
+  },
+  {
+    "id": 50067,
+    "sort_id": 50067,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 4600,
+    "buy_price": 46000,
+    "icon_type": 10,
+    "icon_color": 1,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "陆征海龙的刚赤角",
+      "chT": "陸征海龍的剛赤角"
+    },
+    "description": {
+      "chS": "宛如赤红岩峰般狰狞的刚角。\r\n是海龙陆征种统御大地、\r\n震慑群兽的王者象征。",
+      "chT": "宛如赤紅岩峰般猙獰的剛角。\r\n是海龍陸征種統御大地、\r\n震懾群獸的王者象徵。"
+    }
+  },
+  {
+    "id": 50068,
+    "sort_id": 50068,
+    "rarity": 8,
+    "max_carry": 99,
+    "sell_price": 3600,
+    "buy_price": 36000,
+    "icon_type": 10,
+    "icon_color": 1,
+    "item_type": 0,
+    "se_type": 0,
+    "category_value": 10,
+    "category_types": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "show_window": false,
+    "name": {
+      "chS": "陆征海龙的刚裂爪",
+      "chT": "陸征海龍的剛裂爪"
+    },
+    "description": {
+      "chS": "足以轻易撕裂岩层的强韧利爪。\r\n爪缝间常年沾染着深层土气\r\n与地下水气。",
+      "chT": "足以輕易撕裂岩層的強韌利爪。\r\n爪縫間常年沾染著深層土氣\r\n與地下水氣。"
+    }
+  },
+  {
+    "id": 50090,
+    "rarity": 10,
+    "max_carry": 99,
+    "sell_price": 8500,
+    "buy_price": 85000,
+    "icon_type": 36,
+    "icon_color": 2,
+    "name": {
+      "chS": "命狼龙超特讨伐之证",
+      "chT": "命狼龍超特討伐之證"
+    },
+    "description": {
+      "chS": "于禁足地讨伐超特命狼龙之证。\r\n可用于命狼龙武器最终派生，\r\n以及防具Lv4终极强化。",
+      "chT": "於禁足地討伐超特命狼龍之證。\r\n可用於命狼龍武器最終派生，\r\n以及防具Lv4終極強化。"
+    },
+    "category_value": 10
+  },
+  {
+    "id": 50093,
+    "rarity": 7,
+    "max_carry": 99,
+    "sell_price": 4500,
+    "buy_price": 45000,
+    "icon_type": 12,
+    "icon_color": 10,
+    "name": {
+      "chS": "黑冠龙的厚黑鳞",
+      "chT": "黑冠龍的厚黑鱗"
+    },
+    "description": {
+      "chS": "覆盖在黑冠龙体表的漆黑厚鳞。\r\n沾染黑血后会呈现出犹如淬火玄铁\r\n般的冷冽光泽。",
+      "chT": "覆蓋在黑冠龍體表的漆黑厚鱗。\r\n沾染黑血後會呈現出猶如淬火玄鐵\r\n般的冷冽光澤。"
+    },
+    "category_value": 3,
+    "category_types": [
+      259,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "id": 50094,
+    "rarity": 7,
+    "max_carry": 99,
+    "sell_price": 4950,
+    "buy_price": 49500,
+    "icon_type": 50,
+    "icon_color": 10,
+    "name": {
+      "chS": "黑冠龙的重黑壳",
+      "chT": "黑冠龍的重黑殼"
+    },
+    "description": {
+      "chS": "极其坚硬的漆黑重壳。仿佛连光线\r\n都能吞噬的深邃质地，寻常利刃难\r\n以留下丝毫伤痕。",
+      "chT": "極其堅硬的漆黑重殼。彷彿連光線\r\n都能吞噬的深邃質地，尋常利刃難\r\n以留下絲毫傷痕。"
+    },
+    "category_value": 2,
+    "category_types": [
+      259,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "id": 50095,
+    "name": {
+      "chS": "黑冠龙的黑铁棘",
+      "chT": "黑冠龍的黑鐵棘"
+    },
+    "description": {
+      "chS": "自黑冠龙体内渗出的黑液凝结而成\r\n的铁棘。尖端锋利如刃，触之便有\r\n刺骨的寒意袭来。",
+      "chT": "自黑冠龍體內滲出的黑液凝結而成\r\n的鐵棘。尖端鋒利如刃，觸之便有\r\n刺骨的寒意襲來。"
+    },
+    "item_type": 0,
+    "rarity": 7,
+    "max_carry": 99,
+    "sort_id": 50095,
+    "icon_type": 13,
+    "icon_color": 10,
+    "se_type": 0,
+    "sell_price": 8190,
+    "buy_price": 81900,
+    "category_value": 4,
+    "category_types": [
+      259,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "account": false,
+    "supply": false,
+    "eatable": false,
+    "show_window": false,
+    "appraise": false,
+    "chougou": false,
+    "infinity": false
+  },
+  {
+    "id": 50096,
+    "name": {
+      "chS": "黑冠龙的刚黑冠",
+      "chT": "黑冠龍的剛黑冠"
+    },
+    "description": {
+      "chS": "象征忌讳之王威严的漆黑冠角。\r\n其扭曲而凌厉的轮廓，令见者无不\r\n心生畏惧。",
+      "chT": "象徵忌諱之王威嚴的漆黑冠角。\r\n其扭曲而凌厲的輪廓，令見者無不\r\n心生畏懼。"
+    },
+    "item_type": 0,
+    "rarity": 7,
+    "max_carry": 99,
+    "sort_id": 50096,
+    "icon_type": 10,
+    "icon_color": 10,
+    "se_type": 0,
+    "sell_price": 9000,
+    "buy_price": 90000,
+    "category_value": 6,
+    "category_types": [
+      259,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "account": false,
+    "supply": false,
+    "eatable": false,
+    "show_window": false,
+    "appraise": false,
+    "chougou": false,
+    "infinity": false
+  },
+  {
+    "id": 50101,
+    "rarity": 7,
+    "max_carry": 99,
+    "sell_price": 9750,
+    "buy_price": 97500,
+    "icon_type": 12,
+    "icon_color": 4,
+    "name": {
+      "chS": "冥晶龙的厚晶鳞",
+      "chT": "冥晶龍的厚晶鱗"
+    },
+    "description": {
+      "chS": "覆盖在冥晶龙体表的紫金厚鳞。\r\n结晶化的鳞片能折射出幽暗而冷冽\r\n的晶光。",
+      "chT": "覆蓋在冥晶龍體表的紫金厚鱗。\r\n結晶化的鱗片能折射出幽暗而冷冽\r\n的晶光。"
+    },
+    "category_value": 2,
+    "category_types": [
+      271,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "id": 50102,
+    "rarity": 7,
+    "max_carry": 99,
+    "sell_price": 7800,
+    "buy_price": 78000,
+    "icon_type": 50,
+    "icon_color": 4,
+    "name": {
+      "chS": "冥晶龙的重晶壳",
+      "chT": "冥晶龍的重晶殼"
+    },
+    "description": {
+      "chS": "宛如古代遗迹神殿般坚固的结晶重\r\n壳。寻常武器难以在上面留下痕\r\n迹。",
+      "chT": "宛如古代遺跡神殿般堅固的結晶重\r\n殼。尋常武器難以在上面留下痕\r\n跡。"
+    },
+    "category_value": 3,
+    "category_types": [
+      271,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "id": 50103,
+    "name": {
+      "chS": "冥晶龙的刚晶翼",
+      "chT": "冥晶龍的剛晶翼"
+    },
+    "description": {
+      "chS": "镶嵌着浮游晶簇的坚韧龙翼。\r\n挥动间便能驱动漫天结晶共振引\r\n爆。",
+      "chT": "鑲嵌著浮游晶簇的堅韌龍翼。\r\n揮動間便能驅動漫天結晶共振引\r\n爆。"
+    },
+    "rarity": 7,
+    "max_carry": 99,
+    "sort_id": 1545,
+    "icon_type": 13,
+    "icon_color": 4,
+    "se_type": 0,
+    "sell_price": 16000,
+    "buy_price": 160000,
+    "category_value": 4,
+    "category_types": [
+      271,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "item_type": 0,
+    "account": false,
+    "supply": false,
+    "eatable": false,
+    "show_window": false,
+    "appraise": false,
+    "chougou": false,
+    "infinity": false
+  },
+  {
+    "id": 50105,
+    "name": {
+      "chS": "冥晶龙的韧晶尾",
+      "chT": "冥晶龍的韌晶尾"
+    },
+    "description": {
+      "chS": "末端凝结着巨大晶簇的强韧龙尾。\r\n挥扫大地时能瞬间催生尖锐晶柱。",
+      "chT": "末端凝結著巨大晶簇的強韌龍尾。\r\n揮掃大地時能瞬間催生尖銳晶柱。"
+    },
+    "rarity": 7,
+    "max_carry": 99,
+    "sort_id": 1550,
+    "icon_type": 13,
+    "icon_color": 4,
+    "se_type": 0,
+    "sell_price": 17500,
+    "buy_price": 175000,
+    "category_value": 5,
+    "category_types": [
+      271,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "item_type": 0,
+    "account": false,
+    "supply": false,
+    "eatable": false,
+    "show_window": false,
+    "appraise": false,
+    "chougou": false,
+    "infinity": false
+  }
+]

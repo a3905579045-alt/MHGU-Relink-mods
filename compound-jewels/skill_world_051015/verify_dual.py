@@ -115,7 +115,8 @@ def priority(g,sk,fx,d,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,world_poin
     args=c,run,equip,base,h,p,out,mgr,draws,cursor,menu
     if not world_points:exercise(g,sk,fx,d,*args)
     ice_tests(g,None,sk,fx,d,{},*args,dual=ITEMS,world_points=world_points)
-    def active():return battle_rows(c,out,sk,world_points)
+    jewel_levels=series and d[10044-2638][2]==1
+    def active():return battle_rows(c,out,sk,world_points and not jewel_levels)
     def stat():
         run(0xe23c8,h,p,0,0);run(0xe3ff8,h,p);return g.half(h+826),g.half(h+828)
     def show(ids):
@@ -147,7 +148,7 @@ def priority(g,sk,fx,d,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,world_poin
             c.mem_write(part+10,bytes(6));run(0x3c2d34,0,part,requested,free)
             assert g.half(part+10)==(i if free>=size else 0)
         if gu:
-            small=min((cost,j) for j,(cost,key,pts,*_) in enumerate(d[:OLD],2638) if gu==key and (not world_points or pts>=10))[1]
+            small=min((cost,j) for j,(cost,key,pts,*_) in enumerate(d[:OLD],2638) if gu==key and (not world_points or pts>=10 or jewel_levels and gu>=144))[1]
             original=equip([small],weapon);original_rows=active()
             for gear in ([i,small],[small,i]):
                 assert equip(gear,weapon)==original,(k,gear,active())
@@ -162,13 +163,13 @@ def priority(g,sk,fx,d,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,world_poin
         for n in range(1,min(7,cap+1)+1):
             ids=equip([i,0,0]*n,weapon);lv=min(n,cap)
             assert len(ids)==1 and active()==[(ids[0],t,lv)],(k,i,n,ids,active())
-            if world_points:assert c.mem_read(out+15,1)[0]==n*(10 if cap==1 else 5)
+            if world_points:assert c.mem_read(out+15,1)[0]==(lv if jewel_levels else n*(10 if cap==1 else 5))
             if k<0:
                 options=EXTRA[-k][2]
                 want=labels(sk,t) if options is None else options or labels(sk,gu)
                 assert ids==(want[lv-1],),(k,i,ids,lv,want)
             show(ids)
-        if world_points:
+        if world_points and not jewel_levels:
             # Inject non-multiples in the emulated item table, never in the ZIP.
             score=base+0x10000+12*(i-2638)+7
             try:
@@ -201,8 +202,10 @@ def priority(g,sk,fx,d,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,world_poin
     assert equip([2765,ITEMS[71]])==(146,) and active()[0]==(146,TREES[71],1)
     for first,second,third,weapon,low,high in ((3195,3196,3197,4,310,355),(3252,3253,3254,0,331,332),
                                                (3292,3293,3294,0,337,338),(3303,3308,3309,0,343,344)):
-        assert equip([first],weapon)==(() if series and first==3303 else (low,))
-        if world_points:
+        assert equip([first],weapon)==(() if series and not jewel_levels and first==3303 else (low,))
+        if jewel_levels:
+            assert equip([first,first],weapon)==equip([second],weapon)==equip([third],weapon)==(high,)
+        elif world_points:
             assert equip([second],weapon)==(low,) and equip([third],weapon)==(high,)
             assert equip([first,second],weapon)==(high,)
         else:

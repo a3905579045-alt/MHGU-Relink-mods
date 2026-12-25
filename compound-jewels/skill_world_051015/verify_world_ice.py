@@ -116,7 +116,7 @@ def data(a,files):
     return d,sk,fx,shop,levels
 
 
-def fortress(g,vt,h,p,out,equip):
+def fortress(g,vt,h,p,out,equip,low=3250,high=10149):
     from unicorn import arm_const as arm
     c=g.cpu
     for n in (0,1,2,76,77):
@@ -124,15 +124,15 @@ def fortress(g,vt,h,p,out,equip):
         assert g.run(0xe0ddc,h)==n
     for k in (-35,78,79,-76,-67):
         ice=ITEMS[k];alone=equip([ice],9)
-        assert alone and equip([10149,ice],9)==(329,)
-        assert set(equip([ice,3250],9))==({328,*alone} if k in (79,-67) else {328})
+        assert alone and equip([high,ice],9)==(329,)
+        assert set(equip([ice,low],9))==({328,*alone} if k in (79,-67) else {328})
     for off in (1432,1836,2168):g.put(vt+off,vt+0x500)
     clips=[]
     for addr in (0x283238,0x2ffd54,0x282fd8):g.stub(addr,lambda *_:0)
     g.stub(0x27c7ec,lambda *_:1)
     g.stub(0x281998,lambda _,clip,*a:clips.append(clip))
-    for gear,guard,drain,fixed in (([],50,100,100),([3250],40,50,100),([10149],30,50,50),
-                                   ([3250,2796],30,50,100),([10149,0,0,2795,2782],30,50,50)):
+    for gear,guard,drain,fixed in (([],50,100,100),([low],40,50,100),([high],30,50,50),
+                                   ([low,2796],30,50,100),([high,0,0,2795,2782],30,50,50)):
         equip(gear,9);c.mem_write(p+12823,b'\x32')
         assert g.run(0x2f4a2c,p)==guard and not g.run(0x2864c4,p,334)
         assert bool(g.run(0x2864c4,p,171))==(fixed==50)
@@ -157,6 +157,7 @@ def fortress(g,vt,h,p,out,equip):
 
 
 def exercise(g,sk,fx,d,levels,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,inherited=()):
+    jewel_levels=d[10044-2638][2]==1
     g.put(0x1853f3c,1);g.put(0x1856b18,mgr);g.put(mgr+0x50,base+0x3800)
     _,vt=setup_actor(g,c,base,p)
     def active():return [(e,t,n) for e,t,*_,n in struct.iter_unpack('<HH8b',c.mem_read(out+4,77*12)) if t]
@@ -168,7 +169,10 @@ def exercise(g,sk,fx,d,levels,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,inh
         assert active()==[(e,t,n)],(t,n,e,active())
     count=0
     for i,t,n,w,ids in equipped_jewels(c,run,equip,base,mgr,d[:OLD],{}):
-        count+=1;check(t,n)
+        count+=1
+        if jewel_levels and t>=144:
+            assert active()==[(labels(sk,t)[n-1],t,n)],(i,t,n,active())
+        else:check(t,n)
         assert not ids or ids==(active()[0][0],)
         if i>=3171 and len(levels[t])==1 and n==5:
             assert not ids
@@ -186,37 +190,60 @@ def exercise(g,sk,fx,d,levels,c,run,equip,base,h,p,out,mgr,draws,cursor,menu,inh
         equip([2667],0,18|((n&255)<<16));assert stat()==(100+bonus,0)
     for gear,n in (([3242],8),([3245],5),([3242,3245],4)):
         assert 146 not in equip(gear,0,71|((n-1)<<16)) and 146 in equip(gear,0,71|(n<<16))
-    assert 146 in equip([3213,ITEMS[71]]) and (0,194,5) in active()
+    if jewel_levels:
+        assert equip([3213,ITEMS[71]])==(316,) and (0,241,1) in active()
+        for t,item,weapon in ((207,3249,0),(216,3303,0),(188,3195,4),(209,3252,0),(212,3292,0),(222,3325,4)):
+            for n in (-12,-1,1,9,10,11,14,15,16,20):
+                rank=max(1,sum(n>=minimum for minimum in levels[t]))
+                assert equip([item],weapon,t|((n&255)<<16))==(sk[t][4+rank],),(t,n,active())
+                assert active()[0][2]==rank
+        assert equip([3303]+[0]*17+[3303])==(344,)
+        assert equip([3244]+[0]*17+[3303])==(344,)
+        for points,expected in ((-128,343),(-1,343),(14,343),(15,344),(127,344)):
+            assert equip([0]*18+[3303],0,216|((points&255)<<16))==(expected,)
+        for item,charm in ((3241,205|8<<16),(3244,204|5<<16)):
+            equip([item]+[0]*17+[10044],0,charm)
+            assert (31,224,4) in active() and stat()==(112,5)
+        assert equip([3303],0,216|14<<16)==(343,) and not equip([],0,216|9<<16)
+        assert equip([3306],0,215|0xf6<<16)==(342,) and not equip([],0,215|0xf6<<16)
+        print('Mixed: innate scores vs ranks, legacy singles, negative charms, doubling and removal passed')
+    else:assert 146 in equip([3213,ITEMS[71]]) and (0,194,5) in active()
     assert equip([3213,3213])==equip([3214])==equip([3215])==(316,)
     assert [equip(gear,4) for gear in ([3325],[3326],[3327],[3325,3326])]==[(351,),(352,),(353,),(353,)]
-    assert not equip([3329]) and not equip([3328],4)
+    assert not equip([3329]) and equip([3328],4)==((354,) if jewel_levels else ())
     assert equip([3328,3328],4)==equip([3329],4)==(354,)
-    if levels[216]==[10,15]:
+    if jewel_levels:
+        assert equip([3303])==(343,) and equip([3308])==equip([3303]*2)==equip([3309])==(344,)
+    elif levels[216]==[10,15]:
         assert not equip([3303]) and equip([3308])==equip([3303,3303])==(343,)
         assert equip([3309])==equip([3303,3308])==(344,)
         print('Bloodsuck: 5/9 off, 10..14 +1, 15+ +2, both 15-point combinations passed')
     if 206 in levels:
+        single=d[10150-2638][2]==1
         for i,slots in [(10149,3),(10150,2)]:
             c.mem_write(base+0x4000,struct.pack('<3H',i,0,0))
             for free in range(4):
                 c.mem_write(base+0x402a,bytes(6));run(0x3c2d34,0,base+0x4020,base+0x4000,free)
                 assert g.half(base+0x402a)==(i if free>=slots else 0)
+        low,high=(3249,3250) if jewel_levels else (3250,10149)
         for w in range(15):
             if w==5:continue
-            assert equip([3250],w)==(328,) and equip([10149],w)==(329,)
-            assert not equip([10150],w,206|10<<16)
+            assert equip([low],w)==(328,) and equip([high],w)==equip([10149],w)==(329,)
+            assert not equip([],w,206|10<<16)
+            assert equip([10150],w)==equip([10150],w,206|10<<16)==((592,) if single and w==7 else ())
             assert equip([10150,10150],w)==((592,) if w==7 else ())
-        assert equip([3251])==equip([3249,3249])==(328,) and equip([3250,3249])==(329,)
-        fortress(g,vt,h,p,out,equip)
+            if single and w==7:assert active()==[(592,206,1)]
+        assert equip([3251])==equip([3249,3249])==((329,) if jewel_levels else (328,)) and equip([3250,3249])==(329,)
+        fortress(g,vt,h,p,out,equip,low,high)
         g.put(vt+1852,vt+0x500);g.put(vt+1880,vt+0x510)
-        for gear,w,amt,start,want in [([],7,28,0,28),([10150],7,23,10,33),([10150]*2,7,28,0,56),
+        for gear,w,amt,start,want in [([],7,28,0,28),([10150],7,23,10,56 if single else 33),([10150]*2,7,28,0,56),
                 ([10150]*2,7,23,10,56),([10150]*2,7,28,56,100),([10150]*2,7,-25,80,55),
                 ([10150]*2,7,0,40,40),([10150]*2,14,28,0,28),([10150,0,0,10150,0,0,2778,2778],7,23,0,54)]:
             equip(gear,w);g.put(p+10112,start);run(0x2a309c,p,amt&0xffffffff,0)
             assert g.get(p+10112)==want,(gear,amt,active(),g.get(p+10112))
         print('Spirit: sockets, LS-only filtering, legacy charm rejection, Focus, spending and cap passed')
-    equip([10044,0,0,3242]);assert (31,224,7) in active() and stat()==(103,0)
-    equip([3245]+[0]*17+[10044]);assert (31,224,10) in active() and stat()==(106,0)
+    equip([10044,0,0,3242]);assert (31,224,3 if jewel_levels else 7) in active() and stat()==((109,0) if jewel_levels else (103,0))
+    equip([3245]+[0]*17+[10044]);assert (31,224,2 if jewel_levels else 10) in active() and stat()==(106,0)
     for i in RETURN_ONLY.difference(inherited):assert not run(0xde5a0,mgr,i),i
     for i in (2977,2995,3082,3331,4847,4848,10043):
         if i in inherited:continue
@@ -242,7 +269,8 @@ def skill_checks(a,files,d,sk,fx,shop,inherited=(),mhxr='mhxr-monsters-MOD',cons
     check_pages(g.cpu,sk,d,fx,check_levels=partial(exercise,g,sk,fx,d,levels,inherited=inherited))
     monsters,ids=monster_items(a.inputs,files,mhxr)
     external={k for r in shop for k in r[2::2] if k>=FIRST}
-    assert len(external)==28+(206 in levels) and external<=ids and sum(max(r[2::2])>=FIRST for r in shop)==14+(206 in levels)
+    counts=(21,11) if getattr(a,'jewel_levels',False) else (28+(206 in levels),14+(206 in levels))
+    assert external<=ids and (len(external),sum(max(r[2::2])>=FIRST for r in shop))==counts
     assert ids.isdisjoint(RETURN_ONLY)
     assert not ids.intersection(consumables)
     return check_sdk(a.game,a.mod.parent,regular|monsters,expected,[],None,ids,absent,extra,len(shop),consumables)
